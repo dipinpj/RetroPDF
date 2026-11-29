@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Offline PDF Toolkit</title>
+    <link type="text/css" rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="boot" role="status">
+        <span class="boot-paper" aria-hidden="true"></span>
+        <strong>PDF Toolkit</strong>
+        <span>Loading…</span>
+    </div>
+    <script>
+        globalThis.pdfToolkitReady = import("./pdf-engine/browser-workflow.mjs");
+        globalThis.pdfToolkitImages = import("./pdf-engine/image-pdf-workflow.mjs");
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", () => {
+                navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" })
+                    .catch(() => { /* Development builds may omit the offline manifest. */ });
+            });
+        }
+    </script>
+    <script type="application/javascript" src="webApp.js"></script>
+</body>
+</html>
