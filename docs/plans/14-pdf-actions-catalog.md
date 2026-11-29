@@ -1,0 +1,55 @@
+# PDF actions catalog and execution order
+
+[Project roadmap](00-read-me.md) · [Architecture](01-architecture-and-libraries.md) · [UI brief](13-ui-design-brief.md)
+
+This catalog covers the actions discussed for the toolkit. Use each numbered plan for UI, engine work, validation and acceptance. Android and Kotlin/Wasm web are the launch platforms. New functionality defaults to local processing.
+
+## How to read feasibility
+
+| Status | Meaning |
+|---|---|
+| Shipped | A working Android and web feature already exists. Its original plan remains the implementation record. |
+| Existing engines | A local implementation appears feasible with current dependencies. Platform parity still needs fixtures. |
+| Local engine spike | Prototype API support, correctness, licensing, package size and memory before committing to both platforms. |
+| Limited | Ship only a documented subset that passes fidelity or safety checks. |
+| External prerequisite | Requires an additional validator, OS capability, credential, trust input, or external verification for part of the advertised outcome. |
+
+## What can’t be promised
+
+- **Unknown password recovery.** Open or decrypt protected files only with a valid password and supported encryption. Also, encryption permission flags depend on the reader enforcing them.
+- **Perfect Office, ebook or content conversion.** The present engines are PDF engines. Office input needs a separate renderer and fonts. Some PDFs lack logical reading order, editable text, or reconstructible tables. DRM-protected ebook conversion is outside scope.
+- **Guaranteed redaction or sanitization for arbitrary PDFs.** Crop, cover, and layer hiding can leave content recoverable. Restrict permanent redaction to supported cases and inspect exports for hidden copies before releasing it.
+- **Current signature trust while offline.** Local verification can establish byte integrity. Certificate trust, fresh revocation status and trusted timestamps depend on available evidence and may require network services. A valid signature requires suitable credentials. [PDF Association signature validation](https://pdfa.org/long-term-validation-of-signatures/)
+- **Guaranteed OCR or accessibility from automation.** Image-only PDFs need OCR models. Benchmark supported languages and device limits. Accessible reading order, alt text and assistive-technology behavior still require human review. Bundled Android OCR is one option. Web requires its own local model and runtime. [Android text recognition](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
+- **Uniform browser printing and sharing.** Browser and OS capabilities vary. Offer downloads when native sharing is unavailable. Service worker caching requires a successful initial load and browser storage may be cleared. [Web Share support](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share)
+- **Automatic PDF/A, PDF/X or PDF/UA compliance.** Support only named profiles backed by validated fixtures and suitable tooling. Machine validation does not establish human accessibility or printer-specific suitability.
+
+## Execution order
+
+1. **First (implemented)** — Page organization and shared visual page selection.
+2. **Next** — Page layout, optimization, inspection, stamps, and annotations are implemented. Continue with PDF to JPG/PNG and preview enhancements.
+3. **Later** — Expand after the engine spikes and release review. Start with fillable AcroForms and visible signatures. Schedule OCR, Office conversion, redaction, and standards tooling only after proving the supported scope.
+
+## Shared engineering acceptance
+
+Use Kotlin domain commands, shared Compose/MVVM UI, and Koin-bound Android and web adapters. Preserve source bytes, stage new output, verify it before allowing export, and reuse previews, names and **Use in another tool** where applicable. Apply existing limits and a per-job memory/output budget. Unsupported inputs get an actionable message, canceled jobs clean up staging, and a failed save keeps the staged result available for retry. Release evidence includes host tests, Android runtime checks, browser tests with the origin unavailable after caching, and fixture properties verified in an independent reader. Add no external upload path without a separate decision.
+
+## Category and possible actions
+
+| Category plan | Possible actions |
+|---|---|
+| [Organize pages](15-organize-pages.md) | ✓ Split PDF, ✓ Merge PDFs, ✓ Extract pages, ✓ Rotate pages, ✓ Reorder pages, ✓ Delete pages, ✓ Duplicate pages, ✓ Replace pages, ✓ Insert pages, ✓ Add blank pages, ✓ Reverse page order, ✓ Extract odd or even pages, ✓ Interleave two PDFs, ✓ Split into individual pages |
+| [Page layout](16-page-layout.md) | ✓ Crop pages, ✓ Trim white borders, ✓ Resize to A4 or Letter, ✓ Scale content, ✓ Add margins, ✓ Make page sizes consistent, ✓ Several pages per sheet, ✓ Split a two-page spread, ✓ Booklet printing order |
+| [Optimization and inspection](17-optimization-and-inspection.md) | ✓ Compress PDF, ✓ Remove unused objects, ✓ Remove metadata, ✓ Downsample images, ✓ Convert to grayscale, ✓ Fast web viewing (web), ✓ Repair recoverable PDFs, ✓ Inspect page sizes, ✓ fonts and images |
+| [Stamps and annotations](18-stamps-and-annotations.md) | ✓ Text watermark, ✓ Image watermark, ✓ Page numbers, ✓ Headers and footers, ✓ Dates, stamps and labels, ✓ Barcodes, ✓ Bates numbering, ✓ Highlight, underline and strike through, ✓ Draw and add shapes, ✓ Comments |
+| [Content editing](19-content-editing.md) | ✓ Add text and images, ✓ Replace or move isolated content, ✓ Recolor supported text, ✓ Add or edit links, ✓ Edit bookmarks, ✓ Edit document metadata, ✓ Manage default layer visibility |
+| [Security, redaction and signing](20-security-redaction-and-signing.md) | ✓ Password-protect PDF, Remove PDF password, Set printing/copying permissions, Permanently redact text or images, Sanitize hidden data, Visible signature, Certificate digital signing, Verify digital signatures |
+| [Convert to PDF](21-convert-to-pdf.md) | ✓ Images to PDF, Scans and camera photos to PDF, Plain text to PDF, HTML to PDF, Markdown to PDF, Word to PDF, Excel to PDF, PowerPoint to PDF, Ebooks to PDF |
+| [Convert from PDF](22-convert-from-pdf.md) | PDF to JPG or PNG, PDF to WebP or TIFF, PDF to plain text, PDF to Markdown or HTML, PDF to Word, PDF to PowerPoint, Extract tables to CSV or Excel |
+| [Scanning and OCR](23-scan-and-ocr.md) | Detect page edges, Straighten scans, Correct perspective, Clean backgrounds and improve contrast, Recognize text and extract from scans, Make searchable PDF |
+| [PDF forms](24-forms.md) | Fill fields, Create text fields and checkboxes, Add dropdowns and signature fields, Import and export form data, Flatten filled forms |
+| [Extraction and comparison](25-extract-and-compare.md) | Extract embedded images, Extract file attachments, Extract links, bookmarks and metadata, Compare visually, Compare text, Identify changed pages and report |
+| [Viewing and navigation](26-viewer-and-navigation.md) | ✓ PDF preview and page thumbnails, Search inside PDF, Jump to page and use bookmarks, Open PDF links, Two-page view, Print PDF, Share finished PDF |
+| [Accessibility and publishing](27-accessibility-and-publishing.md) | Set document language/title, Add structure tags and fix reading order, Add image alternative text, Validate accessibility, Convert to PDF/A, Check PDF/X for print |
+
+✓ indicates a shipped action. [PDF Association feature reference](https://pdfa.org/product/adobe-pdf-library/)

@@ -1,0 +1,1 @@
+Mozilla PDF.js 6.5.438, sourced from the official `pdfjs-dist` package. This distribution includes the browser rendering module, worker, and local rendering assets. It excludes the viewer, scripting sandbox, and source maps.
