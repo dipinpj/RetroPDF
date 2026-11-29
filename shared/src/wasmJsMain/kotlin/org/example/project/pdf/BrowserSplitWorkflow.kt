@@ -164,6 +164,9 @@ fun BrowserSplitWorkflow() {
                     useResult = { index, name -> useStagedPdf("merge", index, name, { workspace.accept(it); home() }, workspace::fail) })
                 BrowserWorkspaceError(workspace)
             },
+            publishing = {
+
+            }
         )
     }
 }
