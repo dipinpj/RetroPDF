@@ -152,7 +152,7 @@ internal fun inspectAndroidContent(document: PDDocument, check: () -> Unit): Con
     } catch (_: WatermarkFailure) { emptyList() }
     val info = document.document.trailer.dict("Info")
     return ContentInventory(links, bookmarks, layers,
-        listOf("Title", "Author", "Subject", "Keywords").map { info?.getString(key(it)).orEmpty().take(500) },
+        listOf("Title", "Author", "Subject", "Keywords").map { info?.getString(key(it)).orEmpty().take(500) } + document.documentCatalog.language.orEmpty().take(63),
         document.documentCatalog.metadata != null, inspectSimpleBlocks(document, check))
 }
 
@@ -187,7 +187,16 @@ internal fun applyAndroidContent(document: PDDocument, assets: AssetManager, edi
                     if (length == buffer.size) unsupported()
                     buffer.decodeToString(0, length)
                 }
-                val xmp = contentXmp(current, edit.values) ?: unsupported()
+                val values = if (edit.values.size == 4) edit.values + catalog.language.orEmpty() else edit.values
+                val xmp = contentXmp(current, values) ?: unsupported()
+                values[4].let { language ->
+                    if (language.isEmpty()) catalog.cosObject.removeItem(key("Lang")) else catalog.language = language
+                }
+                if (values[0].isNotBlank()) {
+                    val preferences = catalog.viewerPreferences ?: com.tom_roush.pdfbox.pdmodel.interactive.viewerpreferences.PDViewerPreferences(
+                        com.tom_roush.pdfbox.cos.COSDictionary()).also { catalog.viewerPreferences = it }
+                    preferences.cosObject.setBoolean(key("DisplayDocTitle"), true)
+                }
                 val info = document.documentInformation.cosObject
                 listOf("Title", "Author", "Subject", "Keywords").zip(edit.values).forEach { (field, text) ->
                     if (text.isBlank()) info.removeItem(key(field)) else info.setString(key(field), text)

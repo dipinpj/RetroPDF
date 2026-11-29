@@ -17,6 +17,8 @@ export async function secureRasterDocument(rasters) {
         const image = await document.embedJpg(jpeg);
         const page = document.addPage([width, height]);
         page.drawImage(image, { x: 0, y: 0, width, height });
+        // PDF-lib creates an empty Annots array when normalizing a new page.
+        page.node.delete(key("Annots"));
     }
     return finish(document, parsed => {
         if (parsed.catalog.keys().some(name => ![key("Type"), key("Pages"), key("Version")].includes(name))) return false;

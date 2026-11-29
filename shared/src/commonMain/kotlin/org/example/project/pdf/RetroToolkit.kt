@@ -79,6 +79,12 @@ internal enum class PdfTool(val title: String, val description: String, val mark
     Merge("Merge PDF", "Join PDFs into one file", 1),
     Extract("Extract pages", "Save just the pages you need", 2),
     Rotate("Rotate PDF", "Turn sideways pages upright", 3),
+    Publishing("Accessibility & publishing", "Review tags and prepare publishing copies", 10),
+    Inspect("Extract & compare", "Find embedded files and compare PDF versions", 10),
+    Forms("PDF forms", "Fill, add, and flatten form fields", 11),
+    Scan("Scan & OCR", "Clean scans and recognize printed text", 4),
+    Export("Convert from PDF", "Export images, text, slides, and tables", 2),
+    Convert("Convert to PDF", "Turn text and documents into a PDF", 4),
     Images("Image to PDF", "Turn photos into a PDF", 4),
     Watermark("Watermark PDF", "Stamp your own text on pages", 5),
     Protect("Protect PDF", "Require a password to open it", 6),
@@ -107,6 +113,12 @@ internal fun PdfToolNavigation(
     extract: @Composable () -> Unit,
     rotate: @Composable () -> Unit,
     images: @Composable () -> Unit,
+    convert: @Composable () -> Unit,
+    export: @Composable () -> Unit,
+    scan: @Composable () -> Unit,
+    forms: @Composable () -> Unit,
+    inspect: @Composable () -> Unit,
+    publishing: @Composable () -> Unit,
     watermark: @Composable () -> Unit,
     protect: @Composable () -> Unit,
     compress: @Composable () -> Unit,
@@ -181,6 +193,12 @@ internal fun PdfToolNavigation(
                                                 PdfTool.Extract -> extract()
                                                 PdfTool.Rotate -> rotate()
                                                 PdfTool.Images -> images()
+                                                PdfTool.Convert -> convert()
+                                                PdfTool.Export -> export()
+                                                PdfTool.Scan -> scan()
+                                                PdfTool.Forms -> forms()
+                                                PdfTool.Inspect -> inspect()
+                                                PdfTool.Publishing -> publishing()
                                                 PdfTool.Watermark -> watermark()
                                                 PdfTool.Protect -> protect()
                                                 PdfTool.Compress -> compress()

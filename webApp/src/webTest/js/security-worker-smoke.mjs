@@ -33,6 +33,12 @@ const visible = await processSecurity({ input, options: { action: "Visible", ima
 const signedPage = (await PDFDocument.load(visible.bytes)).getPage(0);
 assert(signedPage.node.Contents().size() > page.node.Contents().size());
 await assert.rejects(processSecurity({ options: { action: "Redact" }, rasters: [] }), /security-raster-limit/);
+const jpeg = Uint8Array.from(Buffer.from("/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAACKADAAQAAAABAAAACAAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgACAAIAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMAAgICAgICAwICAwUDAwMFBgUFBQUGCAYGBgYGCAoICAgICAgKCgoKCgoKCgwMDAwMDA4ODg4ODw8PDw8PDw8PD//bAEMBAgICBAQEBwQEBxALCQsQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEP/dAAQAAf/aAAwDAQACEQMRAD8A/n/ooooA/9k=", "base64")).buffer;
+const rebuilt = await processSecurity({ options: { action: "Redact" }, rasters: [{ width: 300, height: 400, jpeg }] });
+const rasterCopy = await PDFDocument.load(rebuilt.bytes, { updateMetadata: false });
+assert.deepEqual(rasterCopy.catalog.keys().map(name => name.decodeText()).sort(), ["Pages", "Type"]);
+assert(!rasterCopy.getPage(0).node.has(key("Annots")));
+assert.equal(rasterCopy.getPage(0).node.Resources().lookup(key("Font")).keys().length, 0);
 for (const path of process.argv.slice(2)) {
     const report = (await processSecurity({ input: new Uint8Array(await fs.readFile(path)), options: { action: "Verify" } })).report;
     if (path.includes("tampered")) assert.match(report.join(), /Integrity: Failed/);

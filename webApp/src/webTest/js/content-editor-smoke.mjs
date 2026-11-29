@@ -56,16 +56,18 @@ const result = await apply(bytes, [
     { operation: "BookmarkRename", id: 2, values: ["Second"] },
     { operation: "BookmarkMove", id: 2, values: ["up"] },
     { operation: "Layer", id: 0, values: ["off"] },
-    { operation: "Metadata", values: ["Café & notes", "", "", ""], xmp },
+    { operation: "Metadata", values: ["Café & notes", "", "", "", "en-IN"], xmp: xmp.replace("</rdf:Description>", "<dc:language><rdf:Bag><rdf:li>en-IN</rdf:li></rdf:Bag></dc:language></rdf:Description>") },
 ]);
 const after = await stampPdfDocument(result, undefined, undefined, true);
 assert.deepEqual(after.links.map(x => x.value), ["@Section1", "#2"]);
 assert.deepEqual(after.bookmarks.map(x => [x.depth, x.label]), [[0, "Second"], [0, "Duplicate"], [1, "Nested"]]);
 assert.equal(after.layers[0].value, "off");
-assert.deepEqual(after.metadata, ["Café & notes", "", "", ""]);
+assert.deepEqual(after.metadata, ["Café & notes", "", "", "", "en-IN"]);
 assert(after.xmp);
 const reopened = await PDFDocument.load(result, { updateMetadata: false });
 assert.equal(reopened.getPage(0).getRotation().angle, 90);
+assert.equal(reopened.catalog.get(PDFName.of("Lang")).decodeText(), "en-IN");
+assert.equal(reopened.catalog.lookup(PDFName.of("ViewerPreferences")).get(PDFName.of("DisplayDocTitle")).asBoolean(), true);
 assert.deepEqual(reopened.getPage(0).getCropBox(), { x: 20, y: 30, width: 250, height: 350 });
 assert.equal(reopened.getPage(1).node.Contents().size(), last.node.Contents().size());
 const infos = reopened.catalog.lookup(key("OCProperties"));
@@ -75,7 +77,7 @@ await assert.rejects(apply(bytes, [{ operation: "LinkEdit", page: 1, id: 1, valu
 await assert.rejects(apply(bytes, [{ operation: "Link", page: 1, rect: [50, 70, 160, 90], values: ["javascript:alert(1)"] }]), /invalid-selection/);
 await assert.rejects(apply(bytes, [{ operation: "Link", page: 1, rect: [50, 70, 160, 90], values: ["@Missing"] }]), /unsupported-content-edit/);
 const cleared = await apply(result, [{ operation: "Metadata", values: ["", "", "", ""], xmp: wrapper("") }]);
-assert.deepEqual((await stampPdfDocument(cleared, undefined, undefined, true)).metadata, ["", "", "", ""]);
+assert.deepEqual((await stampPdfDocument(cleared, undefined, undefined, true)).metadata, ["", "", "", "", "en-IN"]);
 console.log("Content editor preserves nested destinations and other pages, rewrites safe links, updates metadata, and changes default layer visibility.");
 
 const isolated = await PDFDocument.create({ updateMetadata: false });

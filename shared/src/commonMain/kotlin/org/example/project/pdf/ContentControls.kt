@@ -24,7 +24,7 @@ internal fun ContentControls(options: StampOptions, count: Int, enabled: Boolean
     var blockColor by remember { mutableStateOf("keep") }
     var layer by remember { mutableStateOf("on") }
     var editing by remember { mutableIntStateOf(-1) }
-    var metadata by remember(inventory) { mutableStateOf(inventory?.metadata ?: List(4) { "" }) }
+    var metadata by remember(inventory) { mutableStateOf(List(5) { inventory?.metadata?.getOrNull(it).orEmpty() }) }
     var coords by remember { mutableStateOf(listOf("15", "15", "80", "30")) }
     var showCoordinates by remember { mutableStateOf(false) }
     var live by remember { mutableStateOf(emptyList<StampPoint>()) }
@@ -114,11 +114,13 @@ internal fun ContentControls(options: StampOptions, count: Int, enabled: Boolean
             Text("Moves one position within the same parent. The destination and nested entries stay with the bookmark.")
         }
         ContentKind.Metadata -> if (inventory != null) {
-            listOf("Title", "Author", "Subject", "Keywords").forEachIndexed { index, label ->
-                ContentField(metadata[index], label, enabled, 500) { value ->
+            listOf("Title", "Author", "Subject", "Keywords", "Document language (e.g. en-IN)").forEachIndexed { index, label ->
+                ContentField(metadata[index], label, enabled, if (index == 4) 63 else 500) { value ->
                     metadata = metadata.toMutableList().apply { this[index] = value }
                 }
             }
+            if (!publishingLanguageAllowed(metadata[4])) Text("Use a language tag such as en-IN, ml, or zh-Hant.")
+            Text("Publishing review still requires checking tags, reading order, alternative text, fonts and color profiles.")
             Text("Blank fields are cleared. Info and supported XMP packets are updated together.")
             if (inventory.xmp) Text("This PDF has XMP. Packets from other producers may require removal through Optimize & inspect before these fields can be edited.")
         }

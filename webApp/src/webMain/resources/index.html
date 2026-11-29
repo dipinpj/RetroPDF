@@ -15,6 +15,11 @@
     <script>
         globalThis.pdfToolkitReady = import("./pdf-engine/browser-workflow.mjs");
         globalThis.pdfToolkitImages = import("./pdf-engine/image-pdf-workflow.mjs");
+        globalThis.pdfToolkitConversion = import("./pdf-engine/conversion-workflow.mjs");
+        globalThis.pdfToolkitExport = import("./pdf-engine/pdf-export.mjs");
+        globalThis.pdfToolkitScan = import("./pdf-engine/scan-workflow.mjs");
+        globalThis.pdfToolkitForms = import("./pdf-engine/forms-workflow.mjs");
+        globalThis.pdfToolkitInspection = import("./pdf-engine/inspection-workflow.mjs");
         if ("serviceWorker" in navigator) {
             window.addEventListener("load", () => {
                 navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" })

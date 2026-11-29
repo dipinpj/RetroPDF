@@ -7,10 +7,11 @@ let nextId = 0;
 let active;
 let output;
 
-export function chooseImages(remaining, item, done, fail) {
+export function chooseImages(remaining, capture, item, done, fail) {
     const picker = document.createElement("input");
     picker.type = "file";
-    picker.multiple = true;
+    picker.multiple = !capture;
+    if (capture) picker.setAttribute("capture", "environment");
     picker.accept = "image/jpeg,image/png,.jpeg,.jpg,.png";
     picker.hidden = true;
     const stop = () => picker.remove();

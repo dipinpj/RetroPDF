@@ -111,6 +111,10 @@ internal class ImagePdfViewModel(
         }
     }
 
+    fun captureFailure() {
+        state.value = state.value.copy(error = "Could not take a photo. You can still choose images from your device.")
+    }
+
     fun changeOptions(options: ImagePdfOptions) {
         if (state.value.busy == null) edit(state.value.copy(options = options))
     }
@@ -190,6 +194,7 @@ internal fun ImagePdfScreen(
     pick: () -> Unit,
     save: () -> Unit,
     download: Boolean = false,
+    capture: (() -> Unit)? = null,
     previewResult: ((Int, String) -> PdfFilePreview?)? = null,
     useResult: ((Int, String) -> Unit)? = null,
 ) {
@@ -199,10 +204,11 @@ internal fun ImagePdfScreen(
     ToolkitWorkspace {
         ToolHeading("Image to PDF", "Add JPEG or PNG images. Each image gets its own page.")
         RetroPanel {
-            if (state.images.isEmpty()) {
-                Button(pick, enabled = enabled) { Text("Add images") }
-            } else {
-                OutlinedButton(pick, enabled = enabled && state.images.size < IMAGE_PDF_MAX_FILES) { Text("Add images") }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val canAdd = enabled && state.images.size < IMAGE_PDF_MAX_FILES
+                if (state.images.isEmpty()) Button(pick, enabled = canAdd) { Text("Add images") }
+                else OutlinedButton(pick, enabled = canAdd) { Text("Add images") }
+                capture?.let { OutlinedButton(it, enabled = canAdd) { Text("Take photo") } }
             }
             state.images.forEachIndexed { index, input ->
                 Card(Modifier.fillMaxWidth()) {

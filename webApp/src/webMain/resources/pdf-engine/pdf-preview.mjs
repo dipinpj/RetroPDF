@@ -1,106 +1,391 @@
+import { viewerUrl, viewerSpread, viewerTarget, viewerBookmarks, viewerAnnotations, viewerPageText, searchViewer, printViewer } from "./viewer-navigation.mjs";
+// Use the matching PDF.js legacy main and worker bundles for WebKit and older mobile browsers.
 const vendor = new URL("./vendor/pdfjs/", import.meta.url);
 
 export function showPdfPreview(bytes, name, initialPage = 1) {
-    const blob = new Blob([bytes], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
+    const blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type: "application/pdf" });
+    const pdfFile = new File([blob], name, { type: "application/pdf" });
+    const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
     const dialog = document.createElement("dialog");
     dialog.className = "pdf-result-preview";
     dialog.setAttribute("aria-label", "PDF preview");
-
-    const header = document.createElement("header");
-    const title = document.createElement("strong");
-    title.textContent = name;
-    const close = makeButton("Close", () => dialog.close());
-    header.append(title, close);
-
-    const sheet = document.createElement("div");
-    sheet.className = "pdf-preview-sheet";
-    const canvas = document.createElement("canvas");
-    canvas.setAttribute("role", "img");
-    canvas.hidden = true;
-    sheet.append(canvas);
-
-    const controls = document.createElement("div");
-    controls.className = "pdf-preview-controls";
-    const previous = makeButton("Previous", () => renderPage(current - 1));
-    const status = document.createElement("span");
+    const element = (tag, css, value) => {
+        const node = document.createElement(tag);
+        if (css) node.className = css;
+        if (value) node.textContent = value;
+        return node;
+    };
+    const header = element("header");
+    header.append(element("strong", "", name), makeButton("Close", dismiss));
+    const sheet = element("div", "pdf-preview-sheet");
+    const pages = element("div", "pdf-viewer-pages");
+    sheet.append(pages);
+    const controls = element("div", "pdf-preview-controls");
+    const previous = makeButton("Previous", () => go(sequence().at(0) - 1));
+    const next = makeButton("Next", () => go(sequence().at(-1) + 1));
+    const status = element("span", "", "Loading preview…");
     status.setAttribute("role", "status");
-    status.textContent = "Loading preview…";
-    const next = makeButton("Next", () => renderPage(current + 1));
-    const fallback = document.createElement("a");
+    const zoomOut = makeButton("Zoom −", () => setZoom(.8));
+    const zoomIn = makeButton("Zoom +", () => setZoom(1.25));
+    const options = makeButton("Viewer options", () => togglePanel("options"));
+    controls.append(previous, next, zoomOut, zoomIn, options, status);
+    const panels = element("div", "pdf-viewer-panel");
+    panels.hidden = true;
+    const download = element("a", "", "Download PDF");
+    download.href = url;
+    download.download = name;
+    const fallback = element("a", "", "Open PDF in a new tab");
     fallback.href = url;
     fallback.target = "_blank";
     fallback.rel = "noopener";
-    fallback.textContent = "Open PDF in a new tab";
-    controls.append(previous, status, next, fallback);
-    previous.disabled = true;
-    next.disabled = true;
+    const protectedActions = element("div", "pdf-preview-controls");
+    const retry = makeButton("Retry", () => initialize());
+    protectedActions.append(retry, fallback.cloneNode(true), download.cloneNode(true));
+    protectedActions.hidden = true;
+    let documentPdf, load, closed = false, current = 1, zoom = 1, spread = false, cover = true, rtl = false;
+    let renderVersion = 0, panelVersion = 0, activePanel = "", searchController, panelController, results, match = 0, pendingUrl;
+    let displayed = [];
+    const running = new Set();
+    const activeThumbnails = new Set();
+    const resize = window.matchMedia("(min-width: 760px)");
+    const compact = isCompactPreview();
+    const sequence = () => viewerSpread(current, documentPdf?.numPages || 1, spread && resize.matches, cover);
+    const cleanupPageElements = () => {
+        for (const task of running) task.cancel();
+        running.clear();
+        for (const entry of displayed) entry.page.cleanup();
+        for (const canvas of pages.querySelectorAll("canvas")) canvas.width = canvas.height = 1;
+        pages.replaceChildren();
+        displayed = [];
+    };
 
-    let documentPdf;
-    let load;
-    let render;
-    let current = 1;
-    let closed = false;
-
-    dialog.addEventListener("close", () => {
+    function dispose() {
+        if (closed) return;
         closed = true;
-        render?.cancel();
+        window.removeEventListener("resize", onResize);
+        searchController?.abort();
+        panelController?.abort();
+        for (const id of activeThumbnails) cancelPdfThumbnail(id);
+        cleanupPageElements();
         load?.destroy().catch(() => {});
         dialog.remove();
         setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    }, { once: true });
-    dialog.append(header, sheet, controls);
-    document.body.append(dialog);
-    dialog.showModal();
-    close.focus();
-    initialize();
-
-    async function initialize() {
-        try {
-            const pdfjs = await getRenderer();
-            if (closed) return;
-            load = await openPdf(pdfjs, blob);
-            if (closed) { await load.destroy(); return; }
-            documentPdf = await load.promise;
-            if (!closed) await renderPage(Math.min(initialPage, documentPdf.numPages));
-        } catch {
-            if (!closed) status.textContent = "Preview unavailable. Open or download the PDF.";
+    }
+    function dismiss() {
+        if (typeof dialog.close === "function") dialog.close();
+        dispose();
+    }
+    function setZoom(factor) {
+        zoom = Math.min(2.5, Math.max(.8, zoom * factor));
+        renderPages();
+    }
+    function go(number) {
+        if (!documentPdf || number < 1 || number > documentPdf.numPages) return;
+        current = number;
+        if (activePanel && activePanel !== "search") hidePanel();
+        renderPages();
+    }
+    async function navigate(item) {
+        if (item.url) {
+            pendingUrl = viewerUrl(item.url);
+            if (pendingUrl) togglePanel("external", true);
+            return;
+        }
+        const page = await viewerTarget(documentPdf, item.dest);
+        if (closed) return;
+        if (page !== null) {
+            hidePanel();
+            go(page);
+        } else status.textContent = "This destination is unavailable.";
+    }
+    function hidePanel() {
+        panelVersion++;
+        panelController?.abort();
+        if (activePanel === "search") searchController?.abort();
+        activePanel = "";
+        for (const id of activeThumbnails) cancelPdfThumbnail(id);
+        activeThumbnails.clear();
+        panels.replaceChildren();
+        panels.hidden = true;
+        options.focus();
+    }
+    async function togglePanel(panel, force = false) {
+        if (!force && activePanel === panel) { hidePanel(); return; }
+        hidePanel();
+        activePanel = panel;
+        const generation = ++panelVersion;
+        const prepared = () => !closed && panelVersion === generation;
+        panels.hidden = false;
+        const close = makeButton("Back to pages", hidePanel);
+        panels.append(close);
+        if (panel === "options") {
+            const toggle = (label, value, change) => {
+                const button = makeButton(label, () => { change(); togglePanel("options", true); renderPages(); });
+                button.setAttribute("aria-pressed", String(value));
+                return button;
+            };
+            for (const [label, target] of [["Find text", "search"], ["Go to page", "jump"], ["Bookmarks", "bookmarks"],
+                ["Links", "links"], ["Thumbnails", "thumbnails"], ["Selectable page text", "text"]]) {
+                panels.append(makeButton(label, () => togglePanel(target)));
+            }
+            panels.append(toggle("Two-page view", spread, () => spread = !spread));
+            if (spread) panels.append(toggle("Keep cover separate", cover, () => cover = !cover),
+                toggle("Right-to-left", rtl, () => rtl = !rtl));
+            if (spread && !resize.matches) panels.append(element("p", "", "Single-page view on this screen size."));
+            panels.append(makeButton("Print PDF", () => printViewer(documentPdf, name, text => status.textContent = text)),
+                makeButton("Share PDF", share), download, fallback);
+        } else if (panel === "jump" || panel === "search") {
+            const form = element("form", "pdf-preview-controls");
+            const input = document.createElement("input");
+            input.maxLength = panel === "jump" ? 8 : 140;
+            input.setAttribute("aria-label", panel === "jump" ? "Page number" : "Search selectable text");
+            input.placeholder = panel === "jump" ? String(current) : "Search selectable text";
+            input.inputMode = panel === "jump" ? "numeric" : "search";
+            const submit = element("button", "", panel === "jump" ? "Go" : "Find");
+            submit.type = "submit";
+            const info = element("div", "pdf-viewer-find-status");
+            info.setAttribute("role", "status");
+            if (panel === "search") input.value = results?.query || "";
+            form.append(input, submit);
+            panels.append(form, info);
+            if (panel === "search") showSearch(info);
+            form.onsubmit = async event => {
+                event.preventDefault();
+                if (panel === "jump") {
+                    const number = /^\d+$/.test(input.value.trim()) ? Number(input.value) : 0;
+                    if (!number || number > documentPdf.numPages) { info.textContent = "Enter a page from 1 to " + documentPdf.numPages + "."; return; }
+                    hidePanel();
+                    go(number);
+                    return;
+                }
+                if (!input.value.trim()) return;
+                searchController?.abort();
+                const controller = new AbortController();
+                searchController = controller;
+                results = null;
+                info.replaceChildren(element("span", "", "Searching…"), makeButton("Cancel search", () => {
+                    controller.abort();
+                    if (prepared()) info.textContent = "Search canceled.";
+                }));
+                showHighlights();
+                try {
+                    const query = input.value.trim();
+                    const found = await searchViewer(documentPdf, query, controller.signal);
+                    if (closed || controller.signal.aborted) return;
+                    results = { ...found, query };
+                    match = 0;
+                    if (found.hits.length) go(found.hits[0].page);
+                    if (prepared()) showSearch(info);
+                } catch {
+                    if (prepared() && !controller.signal.aborted) info.textContent = "Could not search this PDF.";
+                }
+            };
+            input.focus();
+        } else if (panel === "external") {
+            panels.append(element("p", "", "Open this external address?"), element("p", "pdf-viewer-address", pendingUrl),
+                makeButton("Open link", () => { if (pendingUrl) window.open(pendingUrl, "_blank", "noopener,noreferrer"); hidePanel(); }));
+        } else if (panel === "thumbnails") {
+            const list = element("div", "pdf-viewer-thumbnails");
+            panels.append(list);
+            for (let number = Math.max(1, current - 2); number <= Math.min(documentPdf.numPages, current + 2); number++) {
+                const button = makeButton("Page " + number, () => { hidePanel(); go(number); });
+                list.append(button);
+                const id = "viewer:" + url + ":" + generation + ":" + number;
+                activeThumbnails.add(id);
+                requestPdfThumbnail(id, blob, encoded => {
+                    activeThumbnails.delete(id);
+                    if (!encoded || !prepared()) return;
+                    const image = element("img");
+                    image.alt = "";
+                    image.src = "data:image/png;base64," + encoded;
+                    button.prepend(image);
+                }, number);
+            }
+        } else {
+            panels.append(element("p", "", "Loading…"));
+            try {
+                let items;
+                if (panel === "bookmarks") items = await viewerBookmarks(documentPdf);
+                else {
+                    const page = await documentPdf.getPage(current);
+                    if (panel === "text") {
+                        panelController = new AbortController();
+                        const content = await viewerPageText(page, panelController.signal);
+                        if (!prepared()) return;
+                        const pre = element("pre", "", content);
+                        panels.replaceChildren(close, pre.textContent.trim() ? pre : element("p", "", "No selectable text on this page."));
+                        return;
+                    }
+                    items = await viewerAnnotations(page);
+                }
+                if (!prepared()) return;
+                panels.replaceChildren(close);
+                if (!items.length) panels.append(element("p", "", panel === "links" ? "No supported links on this page." : "No usable bookmarks."));
+                for (const [index, item] of items.entries()) {
+                    const title = item.title || item.url || "Internal link " + (index + 1);
+                    const button = makeButton(title, () => navigate(item));
+                    button.style.marginInlineStart = Math.min(6, item.depth || 0) * 10 + "px";
+                    panels.append(button);
+                }
+            } catch { if (prepared()) panels.replaceChildren(close, element("p", "", "Could not read this PDF information.")); }
         }
     }
 
-    async function renderPage(number) {
-        if (!documentPdf || closed || number < 1 || number > documentPdf.numPages) return;
-        previous.disabled = true;
-        next.disabled = true;
-        status.textContent = `Loading page ${number}…`;
+    function showSearch(info) {
+        info.replaceChildren();
+        if (!results) return;
+        const count = results.hits.length;
+        if (!count) {
+            info.textContent = !results.hasText ? "No selectable text in the searched pages. Scans may need OCR."
+                : results.limited ? "No matches within the search limit." : "No matches.";
+            return;
+        }
+        const refresh = index => {
+            match = (index + count) % count;
+            go(results.hits[match].page);
+            showSearch(info);
+        };
+        const hit = results.hits[match];
+        info.append(element("p", "", "Match " + (match + 1) + " of " + count + (results.limited ? " (search limit reached)" : "")),
+            element("p", "", hit.excerpt), makeButton("Previous match", () => refresh(match - 1)),
+            makeButton("Next match", () => refresh(match + 1)), makeButton("Show highlighted page", hidePanel));
+    }
+
+    async function share() {
+        const data = { files: [pdfFile] };
         try {
-            const page = await documentPdf.getPage(number);
+            if (typeof navigator.share === "function" && navigator.canShare?.(data)) { await navigator.share(data); return; }
+        } catch (error) { if (error?.name === "AbortError") return; }
+        download.click();
+        status.textContent = "Download started.";
+    }
+
+    function onResize() { if (!closed && documentPdf) renderPages(); }
+    window.addEventListener("resize", onResize);
+    dialog.addEventListener("close", dispose, { once: true });
+    dialog.addEventListener("keydown", event => {
+        if (event.key === "Escape") { if (activePanel) { event.preventDefault(); hidePanel(); } else dismiss(); }
+        else if (event.target.matches("input, textarea") || activePanel) return;
+        else if (event.key === "ArrowLeft") { event.preventDefault(); go(rtl ? sequence().at(-1) + 1 : sequence()[0] - 1); }
+        else if (event.key === "ArrowRight") { event.preventDefault(); go(rtl ? sequence()[0] - 1 : sequence().at(-1) + 1); }
+    });
+    dialog.append(header, controls, panels, sheet, protectedActions);
+    document.body.append(dialog);
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else {
+        dialog.setAttribute("open", "");
+        dialog.setAttribute("role", "dialog");
+        dialog.setAttribute("aria-modal", "true");
+        dialog.classList.add("pdf-preview-fallback-dialog");
+    }
+    for (const button of [previous,next,zoomOut,zoomIn,options]) button.disabled = true;
+    header.querySelector("button").focus();
+    initialize();
+    async function initialize() {
+        protectedActions.hidden = true;
+        documentPdf = undefined;
+        status.textContent = "Loading preview…";
+        try {
+            await load?.destroy().catch(() => {});
+            const pdfjs = await getRenderer();
             if (closed) return;
-            const natural = page.getViewport({ scale: 1 });
-            const scale = Math.min(2, 1200 / Math.max(natural.width, natural.height));
-            const viewport = page.getViewport({ scale });
-            canvas.width = Math.max(1, Math.ceil(viewport.width));
-            canvas.height = Math.max(1, Math.ceil(viewport.height));
-            render = page.render({ canvas, viewport });
-            await render.promise;
+            if (blob.size > 40 * 1024 * 1024) throw new Error("The viewer supports PDFs up to 40 MiB.");
+            load = await openPdf(pdfjs, blob, compact);
+            if (closed) { await load.destroy(); return; }
+            documentPdf = await load.promise;
             if (closed) return;
-            current = number;
-            canvas.hidden = false;
-            canvas.setAttribute("aria-label", `Page ${current} of ${documentPdf.numPages}`);
-            status.textContent = `Page ${current} of ${documentPdf.numPages}`;
-            sheet.scrollTop = 0;
-        } catch {
-            if (!closed) {
-                canvas.hidden = true;
-                current = number;
-                status.textContent = `Page ${number} could not be previewed.`;
-            }
-        } finally {
-            if (!closed) {
-                previous.disabled = current <= 1;
-                next.disabled = current >= documentPdf.numPages;
+            current = Math.min(Math.max(1, initialPage), documentPdf.numPages);
+            options.disabled = false;
+            await renderPages();
+        } catch (error) {
+            if (closed) return;
+            const protectedPdf = error?.name === "PasswordException";
+            retry.hidden = protectedPdf || blob.size > 40 * 1024 * 1024;
+            status.textContent = protectedPdf ? "This PDF is protected. Unlock it before previewing." : blob.size > 40 * 1024 * 1024 ?
+                "The viewer supports PDFs up to 40 MiB." : "Preview unavailable. Open or download the PDF.";
+            protectedActions.hidden = false;
+        }
+    }
+
+    function position(node, box) {
+        const [x,y,w,h] = box;
+        node.style.left = x * 100 + "%";
+        node.style.top = y * 100 + "%";
+        node.style.width = w * 100 + "%";
+        node.style.height = h * 100 + "%";
+    }
+    function showHighlights() {
+        for (const { number, slot } of displayed) {
+            for (const child of slot.querySelectorAll(".pdf-viewer-highlight")) child.remove();
+            const hit = results?.hits?.[match];
+            if (hit?.page !== number) continue;
+            for (const box of hit.boxes) {
+                const layer = element("span", "pdf-viewer-highlight");
+                layer.setAttribute("aria-hidden", "true");
+                position(layer, box);
+                slot.append(layer);
             }
         }
+    }
+
+    async function renderPages() {
+        if (!documentPdf || closed) return;
+        const generation = ++renderVersion;
+        cleanupPageElements();
+        const logical = sequence();
+        const versions = rtl ? [...logical].reverse() : logical;
+        status.textContent = "Loading page " + current + "…";
+        const live = () => !closed && generation === renderVersion;
+        const width = Math.max(190, (sheet.clientWidth - 24 - (versions.length - 1) * 10) / versions.length);
+        for (const number of versions) {
+            let page;
+            try {
+                page = await documentPdf.getPage(number);
+                if (!live()) return;
+                const natural = page.getViewport({ scale: 1 });
+                const density = Math.min(window.devicePixelRatio || 1,2);
+                const scale = Math.min((compact ? 1450 : 1900) / Math.max(natural.width,natural.height), width * zoom * density / natural.width);
+                const view = page.getViewport({ scale });
+                const slot = element("div", "pdf-viewer-page");
+                const canvas = element("canvas");
+                canvas.setAttribute("role", "img");
+                canvas.setAttribute("aria-label", "Page " + number + " of " + documentPdf.numPages);
+                canvas.width = Math.max(1, Math.ceil(view.width)); canvas.height = Math.max(1, Math.ceil(view.height));
+                slot.style.width = width * zoom + "px";
+                slot.style.aspectRatio = natural.width + " / " + natural.height;
+                slot.append(canvas);
+                pages.append(slot);
+                const task = page.render({ canvasContext: canvas.getContext("2d",{alpha:false}), viewport:view,background:"#ffffff" });
+                running.add(task);
+                try { await task.promise; } finally { running.delete(task); }
+                if (!live()) return;
+                displayed.push({ number,slot,page });
+                viewerAnnotations(page).then(items => {
+                    if (!live()) return;
+                    for (const [index,item] of items.entries()) {
+                        if (!item.box) continue;
+                        const link = makeButton("", () => navigate(item));
+                        link.className = "pdf-viewer-link";
+                        link.setAttribute("aria-label", item.url ? "External link " + item.url : "Internal link " + (index + 1));
+                        position(link,item.box);
+                        slot.append(link);
+                    }
+                }).catch(() => {});
+            } catch {
+                if (!live()) return;
+                pages.append(element("p", "", "Page " + number + " could not be previewed."));
+                protectedActions.hidden = false;
+            }
+        }
+        if (!live()) return;
+        showHighlights();
+        previous.disabled = logical[0] <= 1;
+        next.disabled = logical.at(-1) >= documentPdf.numPages;
+        zoomOut.disabled = zoom <= .8;
+        zoomIn.disabled = zoom >= 2.5;
+        sheet.scrollTop = 0;
+        status.textContent = logical.length === 1 ? "Page " + logical[0] + " of " + documentPdf.numPages :
+            "Pages " + logical[0] + "–" + logical.at(-1) + " of " + documentPdf.numPages;
     }
 }
 
@@ -112,13 +397,17 @@ function makeButton(label, click) {
     return button;
 }
 
-async function getRenderer() {
+export async function getRenderer() {
     const pdfjs = await import("./vendor/pdfjs/build/pdf.min.mjs");
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("build/pdf.worker.min.mjs", vendor).href;
     return pdfjs;
 }
 
-async function openPdf(pdfjs, blob) {
+function isCompactPreview() {
+    return typeof window !== "undefined" && window.matchMedia("(max-width: 600px), (pointer: coarse)").matches;
+}
+
+export async function openPdf(pdfjs, blob, compact = isCompactPreview()) {
     return pdfjs.getDocument({
         data: new Uint8Array(await blob.arrayBuffer()),
         cMapUrl: new URL("cmaps/", vendor).href,
@@ -128,6 +417,7 @@ async function openPdf(pdfjs, blob) {
         iccUrl: new URL("iccs/", vendor).href,
         enableXfa: false,
         isEvalSupported: false,
+        ...(compact ? { isOffscreenCanvasSupported: false, isImageDecoderSupported: false } : {}),
     });
 }
 
@@ -164,7 +454,9 @@ export function requestPdfThumbnail(id, bytes, done, pageNumber = 1) {
             const canvas = document.createElement("canvas");
             canvas.width = Math.max(1, Math.ceil(viewport.width));
             canvas.height = Math.max(1, Math.ceil(viewport.height));
-            render = page.render({ canvas, viewport });
+            const canvasContext = canvas.getContext("2d", { alpha: false });
+            if (!canvasContext) throw new Error("Thumbnail canvas unavailable");
+            render = page.render({ canvasContext, viewport, background: "#ffffff" });
             await render.promise;
             if (!signal.aborted) done(canvas.toDataURL("image/png").split(",")[1]);
         } catch {

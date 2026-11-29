@@ -2,6 +2,8 @@ package org.example.project.pdf
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -160,7 +162,7 @@ private fun MarkControls(options: StampOptions, count: Int, enabled: Boolean,
     if (page != null) {
         val image = preview(OrganizedPage(page, 0, page))
         MarkCanvas(image, options.marks.filter { it.page == page }, options.action, color, live,
-            { live = it }, markEnabled, add)
+            { live = it }, markEnabled, finish = add)
     }
     Text(if (options.action == StampAction.Text) "Enter a comment, then tap its location." else "Drag over the preview to place a mark.")
     TextButton({ precise = !precise }, enabled = enabled) { Text(if (precise) "Hide coordinates" else "Enter coordinates") }
@@ -205,7 +207,7 @@ private fun MarkControls(options: StampOptions, count: Int, enabled: Boolean,
 @Composable
 internal fun MarkCanvas(preview: PdfFilePreview?, marks: List<StampMark>, action: StampAction, color: Int,
                        live: List<StampPoint>, showLive: (List<StampPoint>) -> Unit,
-                       enabled: Boolean, finish: (List<StampPoint>) -> Unit) {
+                       enabled: Boolean, exactBounds: Boolean = false, finish: (List<StampPoint>) -> Unit) {
     val image by produceState<ImageBitmap?>(null, preview?.key) {
         value = null
         try { value = preview?.thumbnail?.invoke() }
@@ -219,10 +221,28 @@ internal fun MarkCanvas(preview: PdfFilePreview?, marks: List<StampMark>, action
     Box(Modifier.width(minOf(390f, 350f * ratio).dp).aspectRatio(ratio)) {
         image?.let { Image(it, "PDF page preview", Modifier.matchParentSize(), contentScale = ContentScale.FillBounds) }
         Canvas(Modifier.matchParentSize().semantics { contentDescription = "Annotation placement preview" }
-            .pointerInput(action, enabled) {
+            .pointerInput(action, enabled, exactBounds) {
                 if (!enabled) return@pointerInput
                 fun point(p: Offset) = StampPoint((p.x / size.width).coerceIn(0f, 1f), (p.y / size.height).coerceIn(0f, 1f))
-                if (action == StampAction.Text) {
+                if (exactBounds) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val start = point(down.position)
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.isConsumed) break
+                            change.consume()
+                            val end = point(change.position)
+                            if (!change.pressed) {
+                                if (end != start) submit(listOf(start, end))
+                                break
+                            }
+                            update(listOf(start, end))
+                        }
+                        update(emptyList())
+                    }
+                } else if (action == StampAction.Text) {
                     detectTapGestures { submit(listOf(point(it))) }
                 } else {
                     val path = mutableListOf<StampPoint>()

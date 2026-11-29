@@ -78,7 +78,7 @@ internal fun SecurityControls(
     val issue = securityIssue(options, pages)
     if (issue == SplitValidation.Issue.SecurityRasterLimit) Text(SplitValidation.Invalid(issue).message(pages), color = MaterialTheme.colorScheme.error)
     val description = when {
-        action == SecurityAction.Redact -> "Permanently cover ${options.areas.size} marked areas on pages " +
+        action == SecurityAction.Redact -> "Permanently cover ${options.areas.size} ${if (options.areas.size == 1) "marked area" else "marked areas"} on page(s) " +
             options.areas.map { it.page }.distinct().sorted().joinToString() +
             ". All $pages pages will be rebuilt as images. Review the areas before applying."
         options.usesRaster() -> "Build an image-only copy of all $pages pages. Hidden layers and other non-rendered data will be removed."
@@ -111,7 +111,8 @@ private fun SecurityAreaEditor(options: SecurityOptions, count: Int, enabled: Bo
     OutlinedTextField(pageText, { pageText = it.take(5) }, Modifier.fillMaxWidth(),
         label = { Text("Page (1–$count)") }, singleLine = true, enabled = enabled)
     if (page != null) MarkCanvas(preview(OrganizedPage(page, 0, page)), options.areas.filter { it.page == page },
-        type, 2, live, { live = it }, enabled && options.areas.size < 100, add)
+        type, 2, live, { live = it }, enabled && options.areas.size < 100,
+        exactBounds = type == StampAction.Square, finish = add)
     if (type == StampAction.Square) {
         TextButton({ coordinates = !coordinates }, enabled = enabled) { Text(if (coordinates) "Hide coordinates" else "Enter coordinates") }
         if (coordinates) {

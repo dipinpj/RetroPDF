@@ -57,7 +57,7 @@ internal fun browserStampPlan(geometry: String, options: StampOptions, indices: 
         "\"overlays\":$overlays,\"barcode\":$barcode,\"texts\":$texts,\"marks\":$annotations}"
 }
 
-private fun String.jsonString(): String = buildString {
+internal fun String.jsonString(): String = buildString {
     append('"')
     for (character in this@jsonString) when (character) {
         '"' -> append("\\\"")

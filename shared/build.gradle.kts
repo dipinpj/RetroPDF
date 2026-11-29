@@ -49,6 +49,7 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.pdfbox.android)
+            implementation("com.google.mlkit:text-recognition:16.0.1")
             implementation(libs.androidx.exifinterface)
             implementation(libs.androidx.activity.compose)
             implementation(libs.compose.uiToolingPreview)

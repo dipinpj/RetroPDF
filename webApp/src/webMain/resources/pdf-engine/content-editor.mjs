@@ -158,7 +158,7 @@ export function inspectContent(document) {
     try { layers = layerState(document).items.map(({ id, label, value }) => ({ id, label, value })); } catch {}
     const info = document.context.lookup(document.context.trailerInfo.Info);
     return {
-        links, bookmarks: outline, layers, blocks: inspectSimpleBlocks(document), metadata: fields.map(field => str(info, field).slice(0, 500)),
+        links, bookmarks: outline, layers, blocks: inspectSimpleBlocks(document), metadata: [...fields.map(field => str(info, field).slice(0, 500)), str(document.catalog, "Lang").slice(0, 63)],
         xmp: document.catalog.has(key("Metadata")),
     };
 }
@@ -173,13 +173,25 @@ function applyMetadata(document, values, xmp) {
         const headerEnd = xmp.indexOf('rdf:about="">') + 'rdf:about="">'.length;
         if (!old.startsWith(xmp.slice(0, headerEnd)) || !old.endsWith(xmp.slice(bodyStart))) unsupported();
         const body = old.slice(headerEnd, old.length - (xmp.length - bodyStart));
-        const removable = /<dc:title><rdf:Alt><rdf:li xml:lang="x-default">[^<]*<\/rdf:li><\/rdf:Alt><\/dc:title>|<dc:creator><rdf:Seq><rdf:li>[^<]*<\/rdf:li><\/rdf:Seq><\/dc:creator>|<dc:description><rdf:Alt><rdf:li xml:lang="x-default">[^<]*<\/rdf:li><\/rdf:Alt><\/dc:description>|<pdf:Keywords>[^<]*<\/pdf:Keywords>/g;
+        const removable = /<dc:title><rdf:Alt><rdf:li xml:lang="x-default">[^<]*<\/rdf:li><\/rdf:Alt><\/dc:title>|<dc:creator><rdf:Seq><rdf:li>[^<]*<\/rdf:li><\/rdf:Seq><\/dc:creator>|<dc:description><rdf:Alt><rdf:li xml:lang="x-default">[^<]*<\/rdf:li><\/rdf:Alt><\/dc:description>|<pdf:Keywords>[^<]*<\/pdf:Keywords>|<dc:language><rdf:Bag><rdf:li>[^<]*<\/rdf:li><\/rdf:Bag><\/dc:language>/g;
         if (body.replace(removable, "")) unsupported();
     }
     let info = context.lookup(context.trailerInfo.Info);
     if (!(info instanceof PDFDict)) {
         info = context.obj({});
         context.trailerInfo.Info = context.register(info);
+    }
+    if (values.length === 5) {
+        if (values[4]) catalog.set(key("Lang"), PDFHexString.fromText(values[4]));
+        else catalog.delete(key("Lang"));
+    }
+    if (values[0].trim()) {
+        let prefs = catalog.lookup(key("ViewerPreferences"));
+        if (!(prefs instanceof PDFDict)) {
+            prefs = context.obj({});
+            catalog.set(key("ViewerPreferences"), prefs);
+        }
+        prefs.set(key("DisplayDocTitle"), context.obj(true));
     }
     fields.forEach((field, index) => {
         if (!values[index].trim()) info.delete(key(field));

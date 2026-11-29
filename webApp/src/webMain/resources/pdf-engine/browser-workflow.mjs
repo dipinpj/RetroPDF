@@ -12,6 +12,7 @@ const splitSessions = {
     donor: {},
     split: {},
     extract: {},
+    export: {},
     rotate: {},
     watermark: {},
     protect: {},
@@ -101,6 +102,10 @@ export async function openWorkspacePdf(mode, opened, fail) {
         if (session.active === stop) session.active = undefined;
     }
 }
+
+export function scanWorkspaceInput() { return splitSessions.home.selectedFile; }
+
+export function pdfExportInput() { return splitSessions.export.selectedFile; }
 
 export function clearWorkspacePdf() {
     splitSessions.home.selectedFile = undefined;

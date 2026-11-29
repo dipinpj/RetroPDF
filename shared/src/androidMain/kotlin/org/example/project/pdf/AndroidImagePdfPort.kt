@@ -15,6 +15,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.exifinterface.media.ExifInterface
@@ -35,8 +39,32 @@ internal fun AndroidImagePdfContent(workspace: AndroidPdfWorkspace, model: Image
         if (uri != null) model.save(uri.toString())
     }
     val context = LocalContext.current
+    var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        pendingPath?.let { path ->
+            val file = File(path)
+            if (success) model.add(listOf(FileProvider.getUriForFile(context, "${context.packageName}.capture", file).toString()))
+            else file.delete()
+        }
+        pendingPath = null
+    }
     AndroidResultControls(workspace) { preview, use ->
         ImagePdfScreen(model, { chooser.launch(arrayOf("image/jpeg", "image/png")) }, { saver.launch(state.outputName) },
+            capture = {
+                try {
+                    val folder = File(context.cacheDir, "camera-capture").apply {
+                        mkdirs()
+                        listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000 }?.forEach { it.delete() }
+                    }
+                    val photo = File.createTempFile("photo-", ".jpg", folder)
+                    pendingPath = photo.absolutePath
+                    camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.capture", photo))
+                } catch (_: Exception) {
+                    pendingPath?.let { File(it).delete() }
+                    pendingPath = null
+                    model.captureFailure()
+                }
+            },
             previewResult = { _, name -> androidFilePreview(context, model.localOutput(), name, open = preview) },
             useResult = { _, name -> model.localOutput()?.let { use(it, name) } })
     }
@@ -93,6 +121,9 @@ internal class AndroidImagePdfPort(private val context: Context) : ImagePdfPort 
             throw ImagePdfFailure("Could not read the selected images.")
         } finally {
             pending.forEach { it.delete() }
+            handles.map(Uri::parse).filter { it.authority == "${context.packageName}.capture" }.forEach {
+                runCatching { context.contentResolver.delete(it, null, null) }
+            }
         }
     }
 
@@ -166,7 +197,7 @@ internal fun inspectAndroidImage(file: File): AndroidImageInfo {
     else AndroidImageInfo(bounds.outWidth, bounds.outHeight, orientation)
 }
 
-private fun decodeAndroidImage(file: File, orientation: Int, sample: Int = 1): Bitmap {
+internal fun decodeAndroidImage(file: File, orientation: Int, sample: Int = 1): Bitmap {
     val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
         ?: throw ImagePdfFailure("Could not decode a selected image.")
     val matrix = Matrix()

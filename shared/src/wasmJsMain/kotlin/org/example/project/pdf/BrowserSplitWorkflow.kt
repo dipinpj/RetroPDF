@@ -99,6 +99,11 @@ private external fun previewMergeInput(id: String, name: String)
 private val browserModule = module {
     viewModel { BrowserSplitViewModel(get()) }
     viewModel { MergeViewModel(BrowserMergePort()) }
+    viewModel { InspectionViewModel(BrowserInspectionPort()) }
+    viewModel { FormsViewModel(BrowserFormsPort()) }
+    viewModel { ScanViewModel(BrowserScanPort()) }
+    viewModel { PdfExportViewModel(BrowserPdfExportPort()) }
+    viewModel { ConversionViewModel(BrowserConversionPort()) }
     viewModel { ImagePdfViewModel(BrowserImagePdfPort()) }
 }
 
@@ -132,10 +137,16 @@ fun BrowserSplitWorkflow() {
             watermark = { BrowserSplitContent(workspace, SinglePdfTool.Watermark) },
             compress = { BrowserSplitContent(workspace, SinglePdfTool.Compress) },
             protect = { BrowserSplitContent(workspace, SinglePdfTool.Protect) },
+            inspect = { BrowserInspection(workspace) },
+            forms = { BrowserForms(workspace) },
+            scan = { BrowserScan(workspace) },
+            export = { BrowserPdfExport(workspace) },
+            convert = { BrowserConversion(workspace) },
             images = {
                 val model = koinViewModel<ImagePdfViewModel>()
                 val home = LocalContinueAtHome.current
                 ImagePdfScreen(model, { model.add(emptyList()) }, { model.save("") }, download = true,
+                    capture = { model.add(listOf("camera")) },
                     previewResult = { _, name -> browserFilePreview(name, "images") { previewImagePdf(name) } },
                     useResult = { _, name -> useImagePdf(name, { workspace.accept(it); home() }, workspace::fail) })
                 BrowserWorkspaceError(workspace)
@@ -180,7 +191,7 @@ private fun BrowserHomePdf(workspace: BrowserWorkspace) {
 }
 
 @Composable
-private fun BrowserWorkspaceError(workspace: BrowserWorkspace) {
+internal fun BrowserWorkspaceError(workspace: BrowserWorkspace) {
     workspace.error?.let { message ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = workspace::dismissError,
@@ -191,7 +202,7 @@ private fun BrowserWorkspaceError(workspace: BrowserWorkspace) {
     }
 }
 
-private class BrowserWorkspace {
+internal class BrowserWorkspace {
     var selected by mutableStateOf<WorkspacePdf?>(null)
         private set
     var picking by mutableStateOf(false)
@@ -323,7 +334,7 @@ private class BrowserSplitViewModel(val validate: ValidateSplitSelection) : View
                 state.value = state.value.copy(
                     busy = null, canCancel = false,
                     contentInventory = ContentInventory(items["links"].orEmpty(), items["bookmarks"].orEmpty(),
-                        items["layers"].orEmpty(), List(4) { header.getOrNull(it + 1).orEmpty() }, header.first() == "1", items["blocks"].orEmpty()),
+                        items["layers"].orEmpty(), List(5) { header.getOrNull(it + 1).orEmpty() }, header.first() == "1", items["blocks"].orEmpty()),
                 )
             }
         }, { code -> if (request == generation) fail(code) })

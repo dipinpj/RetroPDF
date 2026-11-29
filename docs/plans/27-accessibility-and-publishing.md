@@ -2,7 +2,7 @@
 
 [Action catalog](14-pdf-actions-catalog.md) · [Architecture](01-architecture-and-libraries.md) · [Release QA](12-qa-and-release.md)
 
-**Delivery stage** · Later. Existing shipped rows are regression coverage and may be reused.
+**Delivery stage** · Partial. Document language and title are implemented through the existing metadata editor.
 
 ## Implementation
 
@@ -22,3 +22,9 @@ Separate document edits from real standards conformance. Require independent val
 | Validate accessibility | External prerequisite | Show machine checks and manual review items | Integrate a compatible validator and record supported profile | Distinguish automated PDF/UA findings from human checks |
 | Convert to PDF/A | Local engine spike | Choose a supported archival profile and show failures | Normalize fonts, metadata, color profiles and prohibited features, then validate independently | Check signed/encrypted inputs and guarantee only tested profiles |
 | Check PDF/X for print | External prerequisite | Choose output intent/profile and view preflight report | Evaluate fonts, output intent, boxes and other profile rules with a dedicated validator | Test known compliant/failing fixtures and leave printer-specific approval separate |
+
+## Delivered
+
+Open **Stamps & annotations → Content editor → Document metadata** to edit the title and language. The editor validates common language tags such as `en-IN`, `ml`, and `zh-Hant`, updates PDF catalog language and supported XMP, and requests display of the document title. Existing complex XMP packets are protected by the metadata editor’s existing limits.
+
+Structure tagging, reading-order editing, and figure alternative-text editing remain open. PDF/UA validation, PDF/A conversion, and PDF/X preflight require dedicated engines or independent validation before the app can report conformance.

@@ -25,7 +25,7 @@ internal data class ContentInventory(
     val links: List<ContentItem> = emptyList(),
     val bookmarks: List<ContentItem> = emptyList(),
     val layers: List<ContentItem> = emptyList(),
-    val metadata: List<String> = List(4) { "" },
+    val metadata: List<String> = List(5) { "" },
     val xmp: Boolean = false,
     val blocks: List<ContentItem> = emptyList(),
 )
@@ -64,7 +64,7 @@ internal fun contentIssue(edits: List<ContentEdit>, count: Int, image: Boolean):
                     (edit.id < 0 || edit.page !in 1..count)) return invalid
             ContentOperation.BookmarkRename -> if (edit.id < 0 || value.isBlank() || value.length > 160) return invalid
             ContentOperation.BookmarkMove -> if (edit.id < 0 || value !in listOf("up", "down")) return invalid
-            ContentOperation.Metadata -> if (edit.values.size != 4 || edit.values.any { it.length > 500 } ||
+            ContentOperation.Metadata -> if (edit.values.size !in 4..5 || !publishingLanguageAllowed(edit.values.getOrNull(4).orEmpty()) || edit.values.any { it.length > 500 } ||
                 edit.values.any { item -> item.any { c -> c.code < 32 && c !in "\t\n\r" || c in "\ufffe\uffff" } }) return invalid
             ContentOperation.SimpleBlock -> if (edit.id < 0 || edit.page !in 1..count || edit.values.size != 5 ||
                 edit.values.take(2).any { it.toFloatOrNull()?.let { number -> number in -1000f..1000f } != true } ||
@@ -83,6 +83,11 @@ internal fun contentRect(page: WatermarkPage, points: List<StampPoint>): List<Fl
     return listOf(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y))
 }
 
+// Accept common BCP 47 language, script, region and variant forms.
+internal fun publishingLanguageAllowed(value: String): Boolean = value.isEmpty() ||
+    value.length <= 63 && Regex("[A-Za-z]{2,8}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?(?:-(?:[A-Za-z0-9]{5,8}|[0-9][A-Za-z0-9]{3}))*")
+        .matches(value)
+
 internal fun contentXmp(existing: String?, values: List<String>): String? {
     val begin = "<rdf:Description xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" rdf:about=\"\">"
     val end = "</rdf:Description>"
@@ -91,7 +96,7 @@ internal fun contentXmp(existing: String?, values: List<String>): String? {
     // Other producers can put metadata in complex RDF structures. Keep those packets intact.
     if (existing != null) {
         if (!existing.startsWith(head) || !existing.endsWith(tail)) return null
-        val known = Regex("""<dc:title><rdf:Alt><rdf:li xml:lang="x-default">[^<]*</rdf:li></rdf:Alt></dc:title>|<dc:creator><rdf:Seq><rdf:li>[^<]*</rdf:li></rdf:Seq></dc:creator>|<dc:description><rdf:Alt><rdf:li xml:lang="x-default">[^<]*</rdf:li></rdf:Alt></dc:description>|<pdf:Keywords>[^<]*</pdf:Keywords>""")
+        val known = Regex("""<dc:title><rdf:Alt><rdf:li xml:lang="x-default">[^<]*</rdf:li></rdf:Alt></dc:title>|<dc:creator><rdf:Seq><rdf:li>[^<]*</rdf:li></rdf:Seq></dc:creator>|<dc:description><rdf:Alt><rdf:li xml:lang="x-default">[^<]*</rdf:li></rdf:Alt></dc:description>|<pdf:Keywords>[^<]*</pdf:Keywords>|<dc:language><rdf:Bag><rdf:li>[^<]*</rdf:li></rdf:Bag></dc:language>""")
         if (existing.removePrefix(head).removeSuffix(tail).replace(known, "").isNotEmpty()) return null
     }
     fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -99,7 +104,10 @@ internal fun contentXmp(existing: String?, values: List<String>): String? {
         "<dc:$tag><rdf:Alt><rdf:li xml:lang=\"x-default\">${xml(value)}</rdf:li></rdf:Alt></dc:$tag>"
     val author = if (values[1].isBlank()) "" else "<dc:creator><rdf:Seq><rdf:li>${xml(values[1])}</rdf:li></rdf:Seq></dc:creator>"
     val keywords = if (values[3].isBlank()) "" else "<pdf:Keywords>${xml(values[3])}</pdf:Keywords>"
-    return head + alt("title", values[0]) + author + alt("description", values[2]) + keywords + tail
+    val language = values.getOrNull(4).orEmpty()
+    if (!publishingLanguageAllowed(language)) return null
+    val languageXml = if (language.isEmpty()) "" else "<dc:language><rdf:Bag><rdf:li>${xml(language)}</rdf:li></rdf:Bag></dc:language>"
+    return head + alt("title", values[0]) + author + alt("description", values[2]) + keywords + languageXml + tail
 }
 
 internal fun StampOptions.needsImage(): Boolean = action == StampAction.Image ||

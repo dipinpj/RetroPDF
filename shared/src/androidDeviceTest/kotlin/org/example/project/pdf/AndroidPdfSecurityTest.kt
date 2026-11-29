@@ -3,12 +3,19 @@ package org.example.project.pdf
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tom_roush.pdfbox.cos.COSDictionary
 import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.pdmodel.PDDocumentNameDictionary
+import com.tom_roush.pdfbox.pdmodel.PDEmbeddedFilesNameTreeNode
+import com.tom_roush.pdfbox.pdmodel.common.filespecification.PDComplexFileSpecification
+import com.tom_roush.pdfbox.pdmodel.common.filespecification.PDEmbeddedFile
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDMetadata
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
+import com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentGroup
+import com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentProperties
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
@@ -58,6 +65,7 @@ class AndroidPdfSecurityTest {
             PDDocument.load(output).use { pdf ->
                 assertTrue(PDFTextStripper().getText(pdf).isBlank())
                 assertNull(pdf.documentCatalog.metadata)
+                assertNull(pdf.documentCatalog.names?.embeddedFiles)
                 assertNull(pdf.documentCatalog.cosObject.getItem(key("OpenAction")))
                 assertEquals(1, pdf.getPage(0).resources.xObjectNames.count())
             }
@@ -69,8 +77,51 @@ class AndroidPdfSecurityTest {
             PDDocument.load(output).use { pdf ->
                 assertFalse(pdf.document.trailer.containsKey(COSName.INFO))
                 assertNull(pdf.documentCatalog.metadata)
+                assertNull(pdf.documentCatalog.names?.embeddedFiles)
                 assertNull(pdf.documentCatalog.cosObject.getItem(key("OpenAction")))
                 assertTrue(PDFTextStripper().getText(pdf).contains("REDACT-ME-ONLY"))
+            }
+        }
+    }
+
+    @Test
+    fun doesNotPaintDefaultHiddenLayerIntoSanitizedCopy() = fixture { file ->
+        val layer = PDOptionalContentGroup("Hidden fixture")
+        val input = File.createTempFile("hidden-layer-", ".pdf", context.cacheDir)
+        try {
+            PDDocument.load(file).use { pdf ->
+                val properties = PDOptionalContentProperties().apply { addGroup(layer); setGroupEnabled(layer, false) }
+                pdf.documentCatalog.ocProperties = properties
+                PDPageContentStream(pdf, pdf.getPage(0), PDPageContentStream.AppendMode.APPEND, false, true).use { writer ->
+                    writer.beginMarkedContent(key("OC"), layer)
+                    writer.setNonStrokingColor(1f, 0f, 0f)
+                    writer.addRect(210f, 290f, 50f, 50f)
+                    writer.fill()
+                    writer.endMarkedContent()
+                }
+                pdf.save(input)
+            }
+            ready(engine.split(input, SplitSelection.Security(SecurityOptions(SecurityAction.Sanitize, layers = true))) {}) { output ->
+                PDDocument.load(output).use { pdf ->
+                    assertNull(pdf.documentCatalog.ocProperties)
+                    val resources = pdf.getPage(0).resources
+                    val image = resources.getXObject(resources.xObjectNames.single()) as PDImageXObject
+                    val pixels = image.image
+                    val sampled = pixels.getPixel((pixels.width * 235 / 300), (pixels.height * 85 / 400))
+                    assertTrue("Hidden layer pixels were unexpectedly rendered: $sampled", android.graphics.Color.green(sampled) > 240)
+                }
+            }
+        } finally { input.delete() }
+    }
+
+    @Test
+    fun visibleInkStaysSeparateFromCertificateSignatures() = fixture { original ->
+        val mark = StampMark(StampAction.Ink, 1, listOf(StampPoint(.4f, .72f), StampPoint(.5f, .78f), StampPoint(.65f, .73f)))
+        ready(engine.split(original, SplitSelection.Security(SecurityOptions(SecurityAction.Visible, listOf(mark)))) {}) { output ->
+            PDDocument.load(output).use { pdf ->
+                assertTrue(pdf.signatureDictionaries.isEmpty())
+                assertTrue(PDFTextStripper().getText(pdf).contains("Visible marker"))
+                assertTrue(pdf.getPage(0).contents.bufferedReader().use { it.readText() }.contains(" w"))
             }
         }
     }
@@ -147,6 +198,11 @@ class AndroidPdfSecurityTest {
                     stream.endText()
                 }
                 pdf.documentInformation.title = "PRIVATE-METADATA"
+                val embedded = PDEmbeddedFile(pdf, "PRIVATE-ATTACHMENT".byteInputStream())
+                val spec = PDComplexFileSpecification().apply { this.file = "fixture.txt"; embeddedFile = embedded }
+                pdf.documentCatalog.names = PDDocumentNameDictionary(pdf.documentCatalog).apply {
+                    embeddedFiles = PDEmbeddedFilesNameTreeNode().apply { names = mapOf("fixture.txt" to spec) }
+                }
                 pdf.documentCatalog.metadata = PDMetadata(pdf).apply { importXMPMetadata("<private>secret</private>".encodeToByteArray()) }
                 pdf.documentCatalog.cosObject.setItem(key("OpenAction"), COSDictionary().apply {
                     setName(key("S"), "JavaScript")

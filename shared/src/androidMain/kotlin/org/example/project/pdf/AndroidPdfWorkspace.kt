@@ -104,7 +104,7 @@ private fun openPdfDescriptor(context: Context, handle: String): ParcelFileDescr
 
 private val pdfPreviewDispatcher = Dispatchers.IO.limitedParallelism(2)
 
-private suspend fun renderPdfPage(context: Context, handle: String, index: Int, maxEdge: Int): Pair<Bitmap, Int> =
+internal suspend fun renderPdfPage(context: Context, handle: String, index: Int, maxEdge: Int): Pair<Bitmap, Int> =
     withContext(pdfPreviewDispatcher) {
         val descriptor = openPdfDescriptor(context, handle)
         val renderer = try { PdfRenderer(descriptor) } catch (failure: Exception) {
@@ -133,49 +133,6 @@ internal fun androidFilePreview(
     key, { renderPdfPage(context, handle, index = page, maxEdge = 192).first.asImageBitmap() },
     { open(handle, name) },
 )
-
-@Composable
-internal fun AndroidPdfPreview(path: String, name: String, firstPage: Int = 0, dismiss: () -> Unit) {
-    val context = LocalContext.current
-    var index by remember(path, firstPage) { mutableIntStateOf(firstPage) }
-    val preview by produceState<Result<Pair<Bitmap, Int>>?>(null, path, index) {
-        value = null
-        try {
-            val pageData = renderPdfPage(context, path, index, maxEdge = 950)
-            value = Result.success(pageData)
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: Exception) {
-            value = Result.failure(failure)
-        }
-    }
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text(name) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val outcome = preview
-                val rendered = outcome?.getOrNull()
-                if (rendered == null) {
-                    Text(when {
-                        outcome == null -> "Loading preview…"
-                        outcome.exceptionOrNull() is SecurityException -> "This PDF requires a password or permission to open."
-                        else -> "Preview unavailable. Open the PDF in a PDF viewer to view it."
-                    })
-                } else {
-                    Image(rendered.first.asImageBitmap(), "Page ${index + 1} preview",
-                        Modifier.fillMaxWidth().heightIn(max = 340.dp))
-                    Text("Page ${index + 1} of ${rendered.second}")
-                    Row {
-                        TextButton({ index-- }, enabled = index > 0) { Text("Previous") }
-                        TextButton({ index++ }, enabled = index < rendered.second - 1) { Text("Next") }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(dismiss) { Text("Close") } },
-    )
-}
 
 @Composable
 internal fun AndroidResultControls(

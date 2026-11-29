@@ -54,6 +54,12 @@ fun AndroidSplitWorkflow(
             single { AndroidPdfSplitter(appContext, get()) }
             viewModel { AndroidSplitViewModel(appContext, get(), get(), onExportCompleted) }
             viewModel { MergeViewModel(AndroidMergePort(appContext, get()), onExportCompleted) }
+            viewModel { PublishingModel(AndroidPublishingPort(appContext), onExportCompleted) }
+            viewModel { InspectionViewModel(AndroidInspectionPort(appContext), onExportCompleted) }
+            viewModel { FormsViewModel(AndroidFormsPort(appContext), onExportCompleted) }
+            viewModel { ScanViewModel(AndroidScanPort(appContext), onExportCompleted) }
+            viewModel { PdfExportViewModel(AndroidPdfExportPort(appContext), onExportCompleted) }
+            viewModel { ConversionViewModel(AndroidConversionPort(appContext), onExportCompleted) }
             viewModel { ImagePdfViewModel(AndroidImagePdfPort(appContext), onExportCompleted) }
         }
     }
@@ -78,6 +84,12 @@ fun AndroidSplitWorkflow(
             merge = { AndroidMergeContent(workspace) },
             extract = { AndroidSplitContent(koinViewModel(key = "extract"), workspace, SinglePdfTool.Extract) },
             rotate = { AndroidSplitContent(koinViewModel(key = "rotate"), workspace, SinglePdfTool.Rotate) },
+            publishing = { AndroidPublishing(workspace) },
+            inspect = { AndroidInspection(workspace) },
+            forms = { AndroidForms(workspace) },
+            scan = { AndroidScan(workspace) },
+            export = { AndroidPdfExport(workspace) },
+            convert = { AndroidConversion(workspace) },
             images = { AndroidImagePdfContent(workspace) },
             watermark = { AndroidSplitContent(koinViewModel(key = "watermark"), workspace, SinglePdfTool.Watermark) },
             compress = { AndroidSplitContent(koinViewModel(key = "compress"), workspace, SinglePdfTool.Compress) },

@@ -8,9 +8,10 @@ import kotlin.io.encoding.Base64
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
-@JsFun("(max, item, done, fail) => globalThis.pdfToolkitImages.then(m => m.chooseImages(max, item, done, fail)).catch(() => fail('processing-failed'))")
+@JsFun("(max, capture, item, done, fail) => globalThis.pdfToolkitImages.then(m => m.chooseImages(max, capture, item, done, fail)).catch(() => fail('processing-failed'))")
 private external fun chooseImages(
     max: Int,
+    capture: Boolean,
     item: (String, String, Int, Int, Int, String) -> Unit,
     done: () -> Unit,
     fail: (String) -> Unit,
@@ -42,7 +43,7 @@ internal class BrowserImagePdfPort : ImagePdfPort {
             selected.forEach { removeImage(it.id) }
         }
         chooseImages(
-            remaining,
+            remaining, handles.isNotEmpty(),
             { id, name, width, height, bytes, image ->
                 if (result.isActive) {
                     val thumbnail = runCatching { Base64.decode(image).decodeToImageBitmap() }.getOrNull()
