@@ -6,12 +6,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # needed to create a GitHub Release
+  contents: write
 
 jobs:
   build-release:
     runs-on: ubuntu-latest
     env:
+      MODULE: androidApp          # <-- change if your module name differs
       HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
 
     steps:
@@ -30,32 +31,33 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      # ---------- Signed release APK (only if keystore secrets exist) ----------
+      - name: List projects (debug helper)
+        run: ./gradlew projects
+
       - name: Decode keystore
         if: env.HAS_KEYSTORE == 'true'
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > $RUNNER_TEMP/release.jks
 
       - name: Build signed release APK
         if: env.HAS_KEYSTORE == 'true'
-        run: ./gradlew :composeApp:assembleRelease
+        run: ./gradlew :${{ env.MODULE }}:assembleRelease
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
-      # ---------- Fallback: debug APK (installable, no keystore needed) ----------
       - name: Build debug APK (no keystore configured)
         if: env.HAS_KEYSTORE != 'true'
-        run: ./gradlew :composeApp:assembleDebug
+        run: ./gradlew :${{ env.MODULE }}:assembleDebug
 
       - name: Collect APK
         run: |
           mkdir -p dist
           if [ "$HAS_KEYSTORE" = "true" ]; then
-            cp composeApp/build/outputs/apk/release/*.apk dist/app-${{ github.ref_name }}-release.apk
+            cp $MODULE/build/outputs/apk/release/*.apk dist/RetroPDF-${{ github.ref_name }}-release.apk
           else
-            cp composeApp/build/outputs/apk/debug/*.apk dist/app-${{ github.ref_name }}-debug.apk
+            cp $MODULE/build/outputs/apk/debug/*.apk dist/RetroPDF-${{ github.ref_name }}-debug.apk
           fi
 
       - name: Upload APK as workflow artifact
@@ -73,7 +75,7 @@ jobs:
 
       # ---------- Play Store upload (enable after Play Console setup) ----------
       # - name: Build release AAB
-      #   run: ./gradlew :composeApp:bundleRelease
+      #   run: ./gradlew :${{ env.MODULE }}:bundleRelease
       #   env:
       #     KEYSTORE_PATH: ${{ runner.temp }}/release.jks
       #     KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -84,7 +86,7 @@ jobs:
       #   uses: r0adkll/upload-google-play@v1
       #   with:
       #     serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-      #     packageName: com.yourcompany.yourapp
-      #     releaseFiles: composeApp/build/outputs/bundle/release/*.aab
+      #     packageName: com.yourcompany.retropdf
+      #     releaseFiles: ${{ env.MODULE }}/build/outputs/bundle/release/*.aab
       #     track: internal
       #     status: draft
