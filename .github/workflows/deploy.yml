@@ -1,10 +1,17 @@
-
 name: Deploy Compose Multiplatform Website
 
 on:
   push:
     branches:
       - main
+    paths:
+      - "webApp/**"
+      - "shared/**"                          # remove if webApp doesn't use shared code
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/deploy.yml"   # must match this file's actual name
   workflow_dispatch:
 
 permissions:
@@ -32,6 +39,9 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
 
       - name: Build website
         run: ./gradlew :webApp:wasmJsBrowserDistribution
