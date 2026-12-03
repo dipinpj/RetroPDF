@@ -28,6 +28,9 @@ private external fun thumbnailForm(id: Int, page: Int, source: Boolean, done: (S
 @JsFun("(id, input, done) => globalThis.pdfToolkitInspection.then(m => m.thumbnailInspection(id, input, done)).catch(() => done(''))")
 private external fun thumbnailInspection(id: Int, input: String, done: (String) -> Unit)
 
+@JsFun("(id, done) => globalThis.pdfToolkitInspection.then(m => m.thumbnailPublished(id, done)).catch(() => done(''))")
+private external fun thumbnailPublished(id: Int, done: (String) -> Unit)
+
 private var thumbnailRequest = 0
 
 internal fun browserFilePreview(
@@ -50,6 +53,7 @@ internal fun browserFilePreview(
         }
         if (mode == "images") thumbnailImagePdf(id, done)
         else if (mode == "forms-source" || mode == "forms-result") thumbnailForm(id, page, mode == "forms-source", done)
+        else if (mode == "published") thumbnailPublished(id, done)
         else if (mode == "inspection") thumbnailInspection(id, input, done)
         else if (mode == "scan") thumbnailScan(id, done)
         else if (mode == "conversion") thumbnailConversion(id, done)

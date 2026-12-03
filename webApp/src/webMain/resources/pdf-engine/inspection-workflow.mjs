@@ -1,4 +1,4 @@
-import { downloadBytes, scanWorkspaceInput, showPdfPreview } from "./browser-workflow.mjs";
+import { adoptWorkspacePdf, downloadBytes, scanWorkspaceInput, showPdfPreview } from "./browser-workflow.mjs";
 import { getRenderer, openPdf, requestPdfThumbnail } from "./pdf-preview.mjs";
 import { zipSync } from "./vendor/fflate.mjs";
 
@@ -170,7 +170,7 @@ export function inspectionRaster(id, number, edge, done, fail) {
     }), result => done(...result), fail);
 }
 
-export function comparisonPicture(w, h, encoded) {
+export function comparisonPicture(w, h, encoded, mime = "image/png") {
     const binary = atob(encoded);
     const canvas = document.createElement("canvas");
     canvas.width = w;
@@ -184,7 +184,7 @@ export function comparisonPicture(w, h, encoded) {
         image.data[next + 3] = 255;
     }
     ctx.putImageData(image, 0, 0);
-    try { return canvas.toDataURL("image/png").split(",")[1]; }
+    try { return canvas.toDataURL(mime, .92).split(",")[1]; }
     finally { canvas.width = canvas.height = 1; }
 }
 
@@ -209,3 +209,21 @@ export function previewInspection(input, name) {
     const file = inputs.get(input)?.file;
     if (file) showPdfPreview(file, name);
 }
+
+let published;
+export function stagePublished(encoded) {
+    const binary = atob(encoded);
+    const data = new Uint8Array(binary.length);
+    for (let i = 0; i < data.length; i++) data[i] = binary.charCodeAt(i);
+    published = data;
+}
+export function clearPublished() { published = undefined; }
+export function savePublished(name, pdf) {
+    if (!published) return false;
+    downloadBytes(published, name, pdf ? "application/pdf" : "application/json");
+    return true;
+}
+export function previewPublished(name) { if (published) showPdfPreview(published, name); }
+export function thumbnailPublished(id, done) { requestPdfThumbnail(id, published, done); }
+export function usePublished(name, done, fail) { adoptWorkspacePdf(published, name, done, fail); }
+export function closePublished(id) { if (id) inputs.delete(id); clearPublished(); }

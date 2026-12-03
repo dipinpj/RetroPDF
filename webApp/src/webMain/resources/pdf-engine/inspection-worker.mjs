@@ -1,3 +1,4 @@
+import { publishingJob } from "./publishing.mjs";
 import * as p from "./vendor/pdf-lib.mjs";
 import { Unzlib } from "./vendor/fflate.mjs";
 
@@ -301,6 +302,7 @@ async function exportImage(asset, jpeg) {
 export async function inspectionJob(bytes, request) {
     if (!bytes?.byteLength || bytes.byteLength > 20 * 1024 * 1024) throw new Error("Choose a PDF of 20 MiB or less.");
     const doc = await p.PDFDocument.load(bytes, { updateMetadata: false });
+    if (request.mode === "Publishing") return publishingJob(doc, request, decodeInspectionStream);
     if (request.mode === "Details") return { details: details(doc, request.pages) };
     const found = request.mode === "Images" ? imageInventory(doc, request.pages) : attachmentInventory(doc, request.pages);
     if (!request.keys) return { assets: found.map(item => item.record) };

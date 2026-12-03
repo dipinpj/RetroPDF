@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MODULE: androidApp          # <-- change if your module name differs
+      ORG_GRADLE_PROJECT_playBillingPublicKey: ${{ vars.PLAY_BILLING_PUBLIC_KEY }}
       HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
 
     steps:

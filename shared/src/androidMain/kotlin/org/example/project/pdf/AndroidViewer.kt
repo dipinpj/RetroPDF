@@ -5,6 +5,12 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -98,9 +104,25 @@ internal fun AndroidPdfPreview(path: String, name: String, firstPage: Int = 0, d
                 } else BoxWithConstraints(Modifier.fillMaxSize()) {
                     val wide = maxWidth
                     val twoPages = spread && wide >= 620.dp
-                    val sequence = viewerSpread(page, source.count, twoPages, cover)
-                    val layout = if (rtl) sequence.reversed() else sequence
-                    val currentWidth = if (twoPages && sequence.size == 2) (wide - 12.dp) / 2 else wide - 8.dp
+                    val rows = remember(source.count, twoPages, cover) {
+                        buildList {
+                            var number = 1
+                            while (number <= source.count) {
+                                val row = viewerSpread(number, source.count, twoPages, cover)
+                                add(row)
+                                number = row.last() + 1
+                            }
+                        }
+                    }
+                    val list = rememberLazyListState()
+                    val horizontal = rememberScrollState()
+                    val visiblePage = rows.getOrNull(list.firstVisibleItemIndex)?.first() ?: page
+                    LaunchedEffect(page, rows, panel) {
+                        if (panel.isEmpty()) {
+                            val target = rows.indexOfFirst { page in it }
+                            if (target >= 0 && target != list.firstVisibleItemIndex) list.scrollToItem(target)
+                        }
+                    }
                     val panelLinks by produceState<List<ViewerLink>>(emptyList(), source, page, panel) {
                         value = emptyList()
                         if (panel == "Links") value = try { viewerLinks(source.file, page) }
@@ -114,23 +136,39 @@ internal fun AndroidPdfPreview(path: String, name: String, firstPage: Int = 0, d
                     }
                     Column(Modifier.fillMaxSize()) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            TextButton({ page = (sequence.first() - 1).coerceAtLeast(1); action = null },
-                                enabled = sequence.first() > 1) { Text("Previous") }
-                            TextButton({ page = (sequence.last() + 1).coerceAtMost(source.count); action = null },
-                                enabled = sequence.last() < source.count) { Text("Next") }
-                            TextButton({ zoom = (zoom / 1.25f).coerceAtLeast(.8f) }, enabled = zoom > .8f) { Text("Zoom −") }
-                            TextButton({ zoom = (zoom * 1.25f).coerceAtMost(2.5f) }, enabled = zoom < 2.5f) { Text("Zoom +") }
-                            TextButton({ panel = if (panel == "More") "" else "More" }) { Text("Viewer options") }
+                            TextButton({
+                                if (panel.isEmpty()) page = visiblePage
+                                panel = if (panel == "More") "" else "More"
+                            }) { Text("Viewer options") }
                         }
-                        Text(if (sequence.size == 1) "Page ${sequence.first()} of ${source.count}"
-                            else "Pages ${sequence.first()}–${sequence.last()} of ${source.count}")
+                        Text("Page ${if (panel.isEmpty()) visiblePage else page} of ${source.count}")
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             if (panel.isEmpty()) {
-                                Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    for (number in layout) key(source.file, number) {
-                                        val hit = search?.matches?.getOrNull(matchIndex)?.takeIf { it.page == number }?.boxes.orEmpty()
-                                        ViewerCanvas(source, number, currentWidth * zoom, zoom, hit, ::navigate)
+                                LazyColumn(
+                                    Modifier.fillMaxSize().pointerInput(source) {
+                                        awaitEachGesture {
+                                            awaitFirstDown(requireUnconsumed = false)
+                                            do {
+                                                val event = awaitPointerEvent()
+                                                if (event.changes.count { it.pressed && it.previousPressed } >= 2) {
+                                                    zoom = (zoom * event.calculateZoom()).coerceIn(1f, 2.5f)
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            } while (event.changes.any { it.pressed })
+                                        }
+                                    }.horizontalScroll(horizontal).width(wide * zoom),
+                                    state = list,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(rows, key = { it.first() }) { row ->
+                                        val order = if (rtl) row.reversed() else row
+                                        val width = (wide * zoom - 8.dp * (order.size - 1)) / order.size
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            for (number in order) key(source.file, number) {
+                                                val hit = search?.matches?.getOrNull(matchIndex)?.takeIf { it.page == number }?.boxes.orEmpty()
+                                                ViewerCanvas(source, number, width, 1.8f, hit, ::navigate)
+                                            }
+                                        }
                                     }
                                 }
                             } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -278,7 +316,9 @@ private fun ViewerCanvas(
     val latestNavigate by rememberUpdatedState(navigate)
     DisposableEffect(bitmap) { onDispose { bitmap?.recycle() } }
     if (bitmap == null) {
-        Text(if (error) "Page $page could not be displayed." else "Loading page $page…", Modifier.width(width))
+        Box(Modifier.width(width).aspectRatio(.707f), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Text(if (error) "Page $page could not be displayed." else "Loading page $page…")
+        }
         return
     }
     Box(Modifier.width(width).aspectRatio(bitmap.width.toFloat() / bitmap.height).then(

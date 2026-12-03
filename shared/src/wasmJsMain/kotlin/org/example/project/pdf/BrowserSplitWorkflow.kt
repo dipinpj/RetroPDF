@@ -100,6 +100,7 @@ private val browserModule = module {
     viewModel { BrowserSplitViewModel(get()) }
     viewModel { MergeViewModel(BrowserMergePort()) }
     viewModel { InspectionViewModel(BrowserInspectionPort()) }
+    viewModel { PublishingModel(BrowserPublishingPort()) }
     viewModel { FormsViewModel(BrowserFormsPort()) }
     viewModel { ScanViewModel(BrowserScanPort()) }
     viewModel { PdfExportViewModel(BrowserPdfExportPort()) }
@@ -164,21 +165,19 @@ fun BrowserSplitWorkflow() {
                     useResult = { index, name -> useStagedPdf("merge", index, name, { workspace.accept(it); home() }, workspace::fail) })
                 BrowserWorkspaceError(workspace)
             },
-            publishing = {
-
-            }
+            publishing = { BrowserPublishing(workspace) }
         )
     }
 }
+
+@JsFun("(url, done, fail) => globalThis.pdfToolkitReady.then(m => m.importHomePdf(url, done, fail)).catch(() => fail('Could not import this PDF link.'))")
+private external fun importHomePdf(url: String, done: (String, Boolean) -> Unit, fail: (String) -> Unit)
 
 @Composable
 private fun BrowserHomePdf(workspace: BrowserWorkspace) {
     val selected = workspace.selected
     if (selected == null) {
-        Text("Add a PDF, then choose a tool below.")
-        Button(workspace::pick, enabled = !workspace.picking) {
-            Text(if (workspace.picking) "Checking PDF…" else "Add PDF")
-        }
+        HomePdfPicker(workspace::pick, workspace::loadUrl, workspace.picking)
     } else {
         PdfFileCard(
             selected.name,
@@ -220,6 +219,16 @@ internal class BrowserWorkspace {
         if (picking) return
         picking = true
         pickPdf("home", { name, count, _ -> accept(name, count == 0) }, ::fail, { picking = false })
+    }
+
+    fun loadUrl(link: String) {
+        if (picking) return
+        picking = true
+        error = null
+        importHomePdf(link, { name, encrypted -> accept(name, encrypted) }, { message ->
+            picking = false
+            error = message
+        })
     }
 
     fun accept(name: String, encrypted: Boolean = false) {

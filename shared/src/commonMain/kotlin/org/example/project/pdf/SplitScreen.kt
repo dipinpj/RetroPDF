@@ -1,6 +1,10 @@
 package org.example.project.pdf
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -242,6 +246,9 @@ internal fun SplitScreen(
                             label = { Text("Fixed-size groups") },
                         )
                     }
+                    if (!state.grouped) {
+                        SplitVisualSequence(state, validation, enabled, organizerPreview, onSelection)
+                    }
                     if (state.grouped) {
                         TextButton({ onSelection(SplitSelection.FixedSize("1")) }, enabled = enabled) { Text("One PDF per page") }
                         OutlinedTextField(
@@ -299,7 +306,18 @@ internal fun SplitScreen(
                             val overflow = if (validation.outputs.size > 20) ", …" else ""
                             Text("Output order: $order$overflow")
                         } else {
-                            Text("${validation.outputs.size} output files · ${state.pageCount - selected} pages omitted")
+                            Surface(color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = MaterialTheme.shapes.medium) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("OUTPUT MANIFEST · ${validation.outputs.size} files", fontFamily = FontFamily.Monospace)
+                                    validation.outputs.take(6).forEachIndexed { index, span ->
+                                        Text("${index + 1}. Pages ${span.first}–${span.last} · ${span.last - span.first + 1} pages")
+                                    }
+                                    if (validation.outputs.size > 6) Text("+ ${validation.outputs.size - 6} more")
+                                    if (selected != state.pageCount) Text("${state.pageCount - selected} pages omitted")
+                                }
+                            }
                         }
                     }
                     is SplitValidation.Invalid -> {
@@ -328,6 +346,7 @@ internal fun SplitScreen(
                         organizing -> "Apply page changes"
                         rotating -> "Apply rotation"
                         watermarking -> "Apply watermark"
+                        tool == SinglePdfTool.Split && validation is SplitValidation.Valid -> "Split PDF (${validation.outputs.size} files)"
                         else -> title
                     })
                 }
@@ -485,6 +504,50 @@ private fun RotationControls(
             Row {
                 TextButton(onClick = { start -= pageWindow }, enabled = start >= pageWindow) { Text("Previous pages") }
                 TextButton(onClick = { start += pageWindow }, enabled = start + pageWindow < pages.size) { Text("Next pages") }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun SplitVisualSequence(
+    state: SplitScreenState,
+    validation: SplitValidation,
+    enabled: Boolean,
+    preview: (OrganizedPage) -> PdfFilePreview?,
+    select: (SplitSelection) -> Unit,
+) {
+    val outputs = (validation as? SplitValidation.Valid)?.outputs.orEmpty()
+    val partition = outputs.isNotEmpty() && outputs.first().first == 1 &&
+        outputs.last().last == state.pageCount &&
+        outputs.zipWithNext().all { (a, b) -> a.last + 1 == b.first }
+    val editable = partition || state.rows.all(String::isBlank)
+    val cuts = if (partition) outputs.dropLast(1).map { it.last }.toSet() else emptySet()
+    Text("Visual sequence · ${state.pageCount} pages", style = MaterialTheme.typography.titleMedium)
+    Text(if (editable) "Tap a gap to split." else "Clear the ranges to choose split points here.",
+        style = MaterialTheme.typography.bodySmall)
+    LazyRow(state = rememberLazyListState(), horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        items(state.pageCount) { index ->
+            val page = index + 1
+            Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val thumbnail = preview(OrganizedPage(page, 0, page))
+                if (thumbnail != null) PdfThumbnail(thumbnail)
+                Text("p. $page", fontFamily = FontFamily.Monospace)
+            }
+            if (page < state.pageCount) {
+                val marked = page in cuts
+                TextButton(
+                    onClick = {
+                        val next = (if (marked) cuts - page else cuts + page).sorted() + state.pageCount
+                        val starts = listOf(1) + next.dropLast(1).map { it + 1 }
+                        select(SplitSelection.Rows(starts.zip(next) { first, last ->
+                            if (first == last) first.toString() else "$first-$last"
+                        }))
+                    },
+                    enabled = enabled && editable && (marked || cuts.size < 29),
+                ) { Text(if (marked) "Remove cut" else "Cut") }
             }
         }
     }

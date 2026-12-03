@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 internal data class BillingState(
     val entitlement: AdEntitlement,
+    val configured: Boolean,
     val connected: Boolean = false,
     val refreshing: Boolean = true,
     val title: String? = null,
@@ -54,6 +55,7 @@ internal class PlayBillingRepository(private val context: Application) : Billing
         BillingState(
             if (verifier.configured && readPaidCache()) AdEntitlement.Paid
             else AdEntitlement.Unknown,
+            configured = verifier.configured,
         ),
     )
     override val state: StateFlow<BillingState> = stateFlow
@@ -101,7 +103,8 @@ internal class PlayBillingRepository(private val context: Application) : Billing
 
                 override fun onBillingServiceDisconnected() = onMain {
                     clearOffer()
-                    update { copy(connected = false) }
+                    // Invalidating the catalog also discards its callback, so end that wait here.
+                    update { copy(connected = false, refreshing = connecting || querying) }
                 }
             })
         } else queryOwnership()
@@ -159,10 +162,14 @@ internal class PlayBillingRepository(private val context: Application) : Billing
     override fun buy(activity: ComponentActivity) {
         val details = offer ?: return
         val current = state.value
-        if (!client.isReady || !online() || current.refreshing || current.checkout || current.pending ||
-            current.entitlement != AdEntitlement.Free || activity.isFinishing ||
-            !activity.hasWindowFocus() || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        if (current.refreshing || current.checkout || current.pending || current.entitlement != AdEntitlement.Free ||
+            activity.isFinishing || !activity.hasWindowFocus() ||
+            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         ) return
+        if (!client.isReady || !online()) {
+            refresh()
+            return
+        }
         update { copy(checkout = true, message = null) }
         val result = try {
             client.launchBillingFlow(

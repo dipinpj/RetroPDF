@@ -16,10 +16,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.rendering.PDFRenderer
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -41,6 +44,62 @@ internal class AndroidPdfWorkspace(private val context: Context) : ViewModel() {
             }
         }.getOrNull() ?: "Selected PDF"
         replace(name, uri, null)
+    }
+
+    fun loadUrl(link: String) {
+        if (copying) return
+        copying = true
+        error = null
+        var pending: File? = null
+        viewModelScope.launch {
+            try {
+                val (name, file) = withContext(Dispatchers.IO) {
+                    val url = java.net.URI(link).toURL()
+                    if (url.protocol != "https" || url.host.isBlank() || url.userInfo != null) throw IOException()
+                    val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
+                    try {
+                        connection.instanceFollowRedirects = false
+                        connection.connectTimeout = 15_000
+                        connection.readTimeout = 15_000
+                        if (connection.responseCode !in 200..299 || connection.contentLengthLong > MERGE_MAX_BYTES)
+                            throw IOException()
+                        val file = File.createTempFile("workspace-", ".pdf", context.cacheDir)
+                        pending = file
+                        connection.inputStream.buffered().use { input ->
+                            val header = ByteArray(5)
+                            java.io.DataInputStream(input).readFully(header)
+                            if (!header.contentEquals("%PDF-".encodeToByteArray())) throw IOException()
+                            file.outputStream().use { output ->
+                                output.write(header)
+                                var total = header.size.toLong()
+                                val buffer = ByteArray(8192)
+                                while (true) {
+                                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    if (total > MERGE_MAX_BYTES) throw IOException()
+                                    output.write(buffer, 0, count)
+                                }
+                            }
+                        }
+                        val name = Uri.parse(link).lastPathSegment?.takeIf { it.endsWith(".pdf", true) && it.length <= 180 }
+                        (name ?: "Downloaded.pdf") to file
+                    } finally {
+                        connection.disconnect()
+                    }
+                }
+                replace(name, Uri.fromFile(file), file)
+                pending = null
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                error = "Could not import the link. Use a direct HTTPS PDF link of 20 MiB or less."
+            } finally {
+                pending?.delete()
+                copying = false
+            }
+        }
     }
 
     fun use(path: String, name: String, ready: () -> Unit) {
@@ -126,11 +185,33 @@ internal suspend fun renderPdfPage(context: Context, handle: String, index: Int,
         }
     }
 
+// A thumbnail is optional. Keep automatic previews off the platform PDF renderer
+// so picking a file does not depend on the device's native PDF rendering stack.
+internal suspend fun renderAndroidThumbnail(context: Context, handle: String, index: Int): Bitmap? =
+    withContext(pdfPreviewDispatcher) {
+        val snapshot = File.createTempFile("pdf-thumbnail-", ".pdf", context.cacheDir)
+        try {
+            copyViewerPdf(context, handle, snapshot)
+            PDFBoxResourceLoader.init(context.applicationContext)
+            viewerDocument(snapshot).use { doc ->
+                if (doc.isEncrypted || index !in 0 until doc.numberOfPages) return@use null
+                val crop = doc.getPage(index).cropBox
+                val longest = maxOf(crop.width, crop.height)
+                if (!longest.isFinite() || longest <= 0f || crop.width <= 0f || crop.height <= 0f) return@use null
+                ensureActive()
+                PDFRenderer(doc).apply { isSubsamplingAllowed = true }
+                    .renderImage(index, 192f / longest)
+            }
+        } finally {
+            snapshot.delete()
+        }
+    }
+
 internal fun androidFilePreview(
     context: Context, handle: String?, name: String, key: Any? = handle,
     page: Int = 0, open: (String, String) -> Unit,
 ): PdfFilePreview? = if (handle == null || key == null) null else PdfFilePreview(
-    key, { renderPdfPage(context, handle, index = page, maxEdge = 192).first.asImageBitmap() },
+    key, { renderAndroidThumbnail(context, handle, page)?.asImageBitmap() },
     { open(handle, name) },
 )
 

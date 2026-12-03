@@ -32,8 +32,8 @@ Monthly and annual Play plans need clear renewal pricing, verified expiry, grace
 
 ### Play Console acceptance
 
-1. Create and activate the permanent, non-consumable one-time product `remove_ads` with a standard buy option. Confirm the launch regions and price before setting them. The app has no hardcoded price.
-2. Set the Play Console **public** billing license key via the Gradle property `playBillingPublicKey` in the release environment. If the key is absent or invalid, the app does not offer checkout. Keep the signed release, Play account access and any private signing material under owner control.
+1. For Android package `org.retro.pdf`, create and activate the permanent, non-consumable one-time product `remove_ads` with a standard buy option. Confirm the launch regions and price before setting them. The app has no hardcoded price.
+2. Set the Play Console **public** billing license key via the Gradle property `playBillingPublicKey` in the release environment. For the Android Release GitHub Actions workflow, set the repository variable `PLAY_BILLING_PUBLIC_KEY`. If the key is absent or invalid, the app does not offer checkout. Keep the signed release, Play account access and any private signing material under owner control.
 3. Test a signed build for the final application ID on a Play internal track with configured license testers. Follow the launch acceptance cases above for pending, success, cancel, restore, already owned, acknowledgment retry, refund, offline relaunch, and a second device or Play account. [Test purchases](https://developer.android.com/google/play/billing/test)
 
 ### Local verification

@@ -8,6 +8,8 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
@@ -108,8 +110,7 @@ private fun AndroidHomePdf(workspace: AndroidPdfWorkspace) {
     var open by remember { mutableStateOf<WorkspacePdf?>(null) }
     val pick = { picker.launch(arrayOf("application/pdf")) }
     if (selected == null) {
-        Text("Add a PDF, then choose a tool below.")
-        Button(pick) { Text("Add PDF") }
+        HomePdfPicker(pick, workspace::loadUrl, workspace.copying)
     } else {
         PdfFileCard(selected.name, "Tap to preview",
             androidFilePreview(context, selected.handle, selected.name, selected.id) { _, _ -> open = selected },
@@ -117,6 +118,10 @@ private fun AndroidHomePdf(workspace: AndroidPdfWorkspace) {
     }
     open?.let { file -> AndroidPdfPreview(file.handle, file.name) { open = null } }
 
+    workspace.error?.let { message ->
+        Text(message, color = MaterialTheme.colorScheme.error)
+        TextButton(workspace::dismissError) { Text("Dismiss") }
+    }
 }
 
 @Composable

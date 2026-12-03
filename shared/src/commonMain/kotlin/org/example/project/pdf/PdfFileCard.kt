@@ -51,7 +51,7 @@ internal fun PdfFileCard(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
     Surface(
-        Modifier.fillMaxWidth(), color = colors.surfaceContainer, shape = shape,
+        Modifier.fillMaxWidth(), color = colors.surface, shape = shape,
         border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 2.dp,
     ) {
         Row(
@@ -104,6 +104,7 @@ private fun FileContents(
             if (details.isNotBlank()) Text(
                 details,
                 style = MaterialTheme.typography.bodySmall,
+                fontFamily = homeMono(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -113,7 +114,7 @@ private fun FileContents(
 }
 
 @Composable
-private fun PdfThumbnail(preview: PdfFilePreview?, locked: Boolean) {
+internal fun PdfThumbnail(preview: PdfFilePreview?, locked: Boolean = false) {
     var loading by remember(preview?.key) { mutableStateOf(preview != null) }
     val image by produceState<ImageBitmap?>(null, preview?.key) {
         value = null

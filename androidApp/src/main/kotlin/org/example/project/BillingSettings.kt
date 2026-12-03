@@ -10,6 +10,10 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun BillingSettings(state: BillingState, buy: () -> Unit, restore: () -> Unit) {
+    if (!state.configured) {
+        Text("Google Play purchases are unavailable in this build.")
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             state.entitlement == AdEntitlement.Paid -> Text("Ads removed")

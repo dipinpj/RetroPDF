@@ -36,9 +36,9 @@ private external fun cancelInspection()
 @JsFun("() => globalThis.pdfToolkitInspection.then(m => m.closeInspection())")
 private external fun closeInspection()
 @JsFun("(id, name) => globalThis.pdfToolkitInspection.then(m => m.previewInspection(id, name))")
-private external fun previewInspection(id: String, name: String)
+internal external fun previewInspection(id: String, name: String)
 
-private suspend fun <T> inspectionRequest(start: ((T) -> Unit, (String) -> Unit) -> Unit): T =
+internal suspend fun <T> inspectionRequest(start: ((T) -> Unit, (String) -> Unit) -> Unit): T =
     suspendCancellableCoroutine { result ->
         result.invokeOnCancellation { cancelInspection() }
         start({ if (result.isActive) result.resume(it) }, { if (result.isActive) result.resumeWithException(InspectionProblem(it)) })
@@ -51,6 +51,9 @@ internal class BrowserInspectionPort : InspectionPort {
         inspectionRequest { done, fail ->
             openInspection(side, workspace, { filename, count, id -> done(InspectSource(filename, id, count)) }, fail, { done(null) })
         }
+
+    internal suspend fun publishing(source: InspectSource, edit: String = ""): String =
+        inspectionRequest { done, fail -> inspectDocument(source.handle, "{\"mode\":\"Publishing\"$edit}", done, fail) }
 
     private suspend fun scan(source: InspectSource, mode: InspectionMode, pages: List<Int>, extra: String = ""): String =
         inspectionRequest { done, fail ->

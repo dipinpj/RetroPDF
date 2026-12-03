@@ -212,6 +212,8 @@ internal fun changePublishing(doc: PDDocument, change: PublishingEdit, check: ()
         var total = 0
         for (entry in entries) {
             val stream = (if (entry is COSObject) entry.getObject() else entry) as? COSStream ?: throw InspectionProblem("Unsupported content stream.")
+            if (stream.getDictionaryObject(pk("DecodeParms")) != null)
+                throw InspectionProblem("Unsupported decode parameters.")
             val filter = stream.getDictionaryObject(pk("Filter"))
             val rawInput = stream.createRawInputStream()
             val data = when (filter) {

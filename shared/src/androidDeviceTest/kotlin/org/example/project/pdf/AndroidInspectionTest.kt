@@ -71,6 +71,25 @@ class AndroidInspectionTest {
         }
     }
 
+    @Test fun automaticThumbnailRendersFromFilePickerUri() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        PDFBoxResourceLoader.init(context)
+        val file = File.createTempFile("thumbnail-fixture-", ".pdf", context.cacheDir)
+        try {
+            fixture(file, false, false)
+            val uri = Uri.fromFile(file).toString()
+            val image = requireNotNull(renderAndroidThumbnail(context, uri, 0))
+            try {
+                assertTrue(maxOf(image.width, image.height) in 190..193)
+            } finally {
+                image.recycle()
+            }
+            assertNull(renderAndroidThumbnail(context, uri, Int.MAX_VALUE))
+        } finally {
+            file.delete()
+        }
+    }
+
     private fun fixture(file: File, insert: Boolean, bold: Boolean) {
         PDDocument().use { doc ->
             if (insert) {

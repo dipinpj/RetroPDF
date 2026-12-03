@@ -494,3 +494,42 @@ export function closeMerge() {
     mergeFiles.clear();
     clearMergeOutput();
 }
+
+export async function importHomePdf(link, ready, fail) {
+    const limit = 20 * 1024 * 1024;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30_000);
+    try {
+        const url = new URL(link);
+        if (url.protocol !== "https:" || url.username || url.password) throw new Error();
+        const response = await fetch(url, {
+            credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: controller.signal,
+        });
+        if (!response.ok || !response.body || Number(response.headers.get("Content-Length")) > limit) throw new Error();
+        const reader = response.body.getReader();
+        const chunks = [];
+        let total = 0;
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > limit) throw new Error();
+            chunks.push(value);
+        }
+        const tail = url.pathname.split("/").pop();
+        const name = tail?.length <= 180 && /\.pdf$/i.test(tail) ? tail : "Downloaded.pdf";
+        const file = new File(chunks, name, { type: "application/pdf" });
+        const bytes = await file.arrayBuffer();
+        if (new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-") throw new Error();
+        const result = await runPdfSplit(bytes, undefined, controller.signal);
+        const encrypted = result.error === "protected-input";
+        if (result.error && !encrypted) throw new Error();
+        splitSessions.home.selectedFile = file;
+        ready(name, encrypted);
+    } catch {
+        fail("Could not import the link. Use a direct HTTPS PDF link of 20 MiB or less. The website must allow browser downloads from this app.");
+    } finally {
+        clearTimeout(timeout);
+        controller.abort();
+    }
+}

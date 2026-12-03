@@ -50,6 +50,6 @@ Use Kotlin domain commands, shared Compose/MVVM UI, and Koin-bound Android and w
 | [PDF forms](24-forms.md) | ✓ Fill supported AcroForm fields, ✓ Create text fields and checkboxes, ✓ Add dropdowns and unsigned signature fields, ✓ Import and export local form data, ✓ Flatten supported forms |
 | [Extraction and comparison](25-extract-and-compare.md) | ✓ Extract supported embedded images, ✓ Extract file attachments, ✓ Extract links, bookmarks and metadata, ✓ Compare visually, ✓ Compare selectable text, ✓ Identify changed pages and export reports |
 | [Viewing and navigation](26-viewer-and-navigation.md) | ✓ PDF preview and page thumbnails, ✓ Search selectable text, ✓ Jump to page and use bookmarks, ✓ Open supported PDF links, ✓ Two-page view, ✓ Print PDF where supported, ✓ Share or download PDF |
-| [Accessibility and publishing](27-accessibility-and-publishing.md) | ✓ Set document language/title, Add structure tags and fix reading order, Add image alternative text, Validate accessibility, Convert to PDF/A, Check PDF/X for print |
+| [Accessibility and publishing](27-accessibility-and-publishing.md) | ✓ Set document language/title · Limited: page-level tags, sibling reading order, existing Figure descriptions, PDF/UA screening, raster PDF/A-2b export, PDF/X-4 screening |
 
 ✓ indicates a shipped action. [PDF Association feature reference](https://pdfa.org/product/adobe-pdf-library/)

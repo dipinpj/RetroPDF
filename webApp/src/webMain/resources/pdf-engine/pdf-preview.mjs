@@ -21,14 +21,12 @@ export function showPdfPreview(bytes, name, initialPage = 1) {
     const pages = element("div", "pdf-viewer-pages");
     sheet.append(pages);
     const controls = element("div", "pdf-preview-controls");
-    const previous = makeButton("Previous", () => go(sequence().at(0) - 1));
-    const next = makeButton("Next", () => go(sequence().at(-1) + 1));
     const status = element("span", "", "Loading preview…");
     status.setAttribute("role", "status");
-    const zoomOut = makeButton("Zoom −", () => setZoom(.8));
-    const zoomIn = makeButton("Zoom +", () => setZoom(1.25));
     const options = makeButton("Viewer options", () => togglePanel("options"));
-    controls.append(previous, next, zoomOut, zoomIn, options, status);
+    controls.append(options, status);
+    sheet.tabIndex = 0;
+    sheet.setAttribute("aria-label", "Scrollable PDF pages");
     const panels = element("div", "pdf-viewer-panel");
     panels.hidden = true;
     const download = element("a", "", "Download PDF");
@@ -45,12 +43,15 @@ export function showPdfPreview(bytes, name, initialPage = 1) {
     let documentPdf, load, closed = false, current = 1, zoom = 1, spread = false, cover = true, rtl = false;
     let renderVersion = 0, panelVersion = 0, activePanel = "", searchController, panelController, results, match = 0, pendingUrl;
     let displayed = [];
+    let pageObserver, pageSlots = new Map();
     const running = new Set();
     const activeThumbnails = new Set();
     const resize = window.matchMedia("(min-width: 760px)");
     const compact = isCompactPreview();
     const sequence = () => viewerSpread(current, documentPdf?.numPages || 1, spread && resize.matches, cover);
     const cleanupPageElements = () => {
+        pageObserver?.disconnect();
+        pageSlots.clear();
         for (const task of running) task.cancel();
         running.clear();
         for (const entry of displayed) entry.page.cleanup();
@@ -75,15 +76,58 @@ export function showPdfPreview(bytes, name, initialPage = 1) {
         if (typeof dialog.close === "function") dialog.close();
         dispose();
     }
-    function setZoom(factor) {
-        zoom = Math.min(2.5, Math.max(.8, zoom * factor));
-        renderPages();
+    function setZoom(factor, x, y) {
+        const next = Math.min(2.5, Math.max(1, zoom * factor));
+        if (next === zoom) return;
+        const anchor = pageSlots.get(current);
+        const before = anchor?.getBoundingClientRect();
+        const ratio = next / zoom;
+        const origin = sheet.getBoundingClientRect();
+        zoom = next;
+        sizePageSlots();
+        const after = anchor?.getBoundingClientRect();
+        if (before && after) {
+            sheet.scrollTop += after.top - before.top + (y - before.top) * (ratio - 1);
+        }
+        sheet.scrollLeft = zoom === 1 ? 0 : (sheet.scrollLeft + x - origin.left) * ratio - x + origin.left;
+    }
+    sheet.addEventListener("wheel", event => {
+        if (!event.ctrlKey) return;
+        event.preventDefault();
+        setZoom(Math.exp(-event.deltaY * .01), event.clientX, event.clientY);
+    }, { passive: false });
+    let pinch = 0;
+    const distance = touches => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+    sheet.addEventListener("touchstart", event => { if (event.touches.length === 2) pinch = distance(event.touches); }, { passive: true });
+    sheet.addEventListener("touchmove", event => {
+        if (event.touches.length !== 2 || !pinch) return;
+        event.preventDefault();
+        const [a, b] = event.touches;
+        const next = distance(event.touches);
+        setZoom(next / pinch, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+        pinch = next;
+    }, { passive: false });
+    for (const type of ["touchend", "touchcancel"]) sheet.addEventListener(type, () => { pinch = 0; });
+    sheet.addEventListener("scroll", () => {
+        const at = sheet.getBoundingClientRect().top + 12;
+        const top = document.elementFromPoint(sheet.getBoundingClientRect().left + sheet.clientWidth / 2, at);
+        const number = Number(top?.closest(".pdf-viewer-row")?.dataset.page);
+        if (number && number !== current) {
+            current = number;
+            updatePageStatus();
+        }
+    }, { passive: true });
+    function updatePageStatus() {
+        status.textContent = "Page " + current + " of " + documentPdf.numPages;
     }
     function go(number) {
         if (!documentPdf || number < 1 || number > documentPdf.numPages) return;
-        current = number;
         if (activePanel && activePanel !== "search") hidePanel();
-        renderPages();
+        current = number;
+        const row = pageSlots.get(number)?.parentElement;
+        if (row) sheet.scrollTop += row.getBoundingClientRect().top - sheet.getBoundingClientRect().top - 8;
+        updatePageStatus();
+        showHighlights();
     }
     async function navigate(item) {
         if (item.url) {
@@ -278,7 +322,7 @@ export function showPdfPreview(bytes, name, initialPage = 1) {
         dialog.setAttribute("aria-modal", "true");
         dialog.classList.add("pdf-preview-fallback-dialog");
     }
-    for (const button of [previous,next,zoomOut,zoomIn,options]) button.disabled = true;
+    options.disabled = true;
     header.querySelector("button").focus();
     initialize();
     async function initialize() {
@@ -328,65 +372,100 @@ export function showPdfPreview(bytes, name, initialPage = 1) {
         }
     }
 
-    async function renderPages() {
+    function sizePageSlots() {
+        for (const slot of pageSlots.values()) {
+            const columns = slot.parentElement.childElementCount;
+            slot.style.width = Math.max(100, (sheet.clientWidth - 24 - (columns - 1) * 10) / columns) * zoom + "px";
+        }
+    }
+
+    function renderPages() {
         if (!documentPdf || closed) return;
         const generation = ++renderVersion;
+        const focusedPage = current;
         cleanupPageElements();
-        const logical = sequence();
-        const versions = rtl ? [...logical].reverse() : logical;
-        status.textContent = "Loading page " + current + "…";
-        const live = () => !closed && generation === renderVersion;
-        const width = Math.max(190, (sheet.clientWidth - 24 - (versions.length - 1) * 10) / versions.length);
-        for (const number of versions) {
-            let page;
-            try {
-                page = await documentPdf.getPage(number);
-                if (!live()) return;
-                const natural = page.getViewport({ scale: 1 });
-                const density = Math.min(window.devicePixelRatio || 1,2);
-                const scale = Math.min((compact ? 1450 : 1900) / Math.max(natural.width,natural.height), width * zoom * density / natural.width);
-                const view = page.getViewport({ scale });
+        for (let number = 1; number <= documentPdf.numPages;) {
+            const group = viewerSpread(number, documentPdf.numPages, spread && resize.matches, cover);
+            const row = element("div", "pdf-viewer-row");
+            row.dataset.page = String(group[0]);
+            for (const index of rtl ? [...group].reverse() : group) {
                 const slot = element("div", "pdf-viewer-page");
-                const canvas = element("canvas");
-                canvas.setAttribute("role", "img");
-                canvas.setAttribute("aria-label", "Page " + number + " of " + documentPdf.numPages);
-                canvas.width = Math.max(1, Math.ceil(view.width)); canvas.height = Math.max(1, Math.ceil(view.height));
-                slot.style.width = width * zoom + "px";
-                slot.style.aspectRatio = natural.width + " / " + natural.height;
-                slot.append(canvas);
-                pages.append(slot);
-                const task = page.render({ canvasContext: canvas.getContext("2d",{alpha:false}), viewport:view,background:"#ffffff" });
-                running.add(task);
-                try { await task.promise; } finally { running.delete(task); }
-                if (!live()) return;
-                displayed.push({ number,slot,page });
-                viewerAnnotations(page).then(items => {
-                    if (!live()) return;
-                    for (const [index,item] of items.entries()) {
-                        if (!item.box) continue;
-                        const link = makeButton("", () => navigate(item));
-                        link.className = "pdf-viewer-link";
-                        link.setAttribute("aria-label", item.url ? "External link " + item.url : "Internal link " + (index + 1));
-                        position(link,item.box);
-                        slot.append(link);
+                slot.dataset.page = String(index);
+                slot.style.aspectRatio = "0.707";
+                pageSlots.set(index, slot);
+                row.append(slot);
+            }
+            pages.append(row);
+            number = group.at(-1) + 1;
+        }
+        sizePageSlots();
+        const active = new Map();
+        pageObserver = new IntersectionObserver(records => {
+            for (const record of records) {
+                const slot = record.target;
+                if (record.isIntersecting) {
+                    if (!active.has(slot)) {
+                        const job = {};
+                        active.set(slot, job);
+                        renderSlot(slot, job, () => !closed && generation === renderVersion && active.get(slot) === job);
                     }
-                }).catch(() => {});
-            } catch {
-                if (!live()) return;
-                pages.append(element("p", "", "Page " + number + " could not be previewed."));
+                } else {
+                    const job = active.get(slot);
+                    if (!job) continue;
+                    active.delete(slot);
+                    job.task?.cancel();
+                    displayed = displayed.filter(entry => entry.slot !== slot);
+                    for (const canvas of slot.querySelectorAll("canvas")) canvas.width = canvas.height = 1;
+                    slot.replaceChildren();
+                    job.page?.cleanup();
+                }
+            }
+        }, { root: sheet, rootMargin: "220px 1000px" });
+        for (const slot of pageSlots.values()) pageObserver.observe(slot);
+        const row = pageSlots.get(focusedPage)?.parentElement;
+        if (row) sheet.scrollTop += row.getBoundingClientRect().top - sheet.getBoundingClientRect().top - 8;
+        updatePageStatus();
+    }
+
+    async function renderSlot(slot, job, live) {
+        const number = Number(slot.dataset.page);
+        try {
+            const page = job.page = await documentPdf.getPage(number);
+            if (!live()) return;
+            const natural = page.getViewport({ scale: 1 });
+            slot.style.aspectRatio = natural.width + " / " + natural.height;
+            const view = page.getViewport({ scale: (compact ? 1450 : 1900) / Math.max(natural.width, natural.height) });
+            const canvas = element("canvas");
+            canvas.setAttribute("role", "img");
+            canvas.setAttribute("aria-label", "Page " + number + " of " + documentPdf.numPages);
+            canvas.width = Math.ceil(view.width);
+            canvas.height = Math.ceil(view.height);
+            const task = job.task = page.render({ canvasContext: canvas.getContext("2d", { alpha: false }), viewport: view, background: "#ffffff" });
+            running.add(task);
+            try { await task.promise; } finally { running.delete(task); }
+            if (!live()) { canvas.width = canvas.height = 1; return; }
+            slot.append(canvas);
+            displayed.push({ number, slot, page });
+            showHighlights();
+            const items = await viewerAnnotations(page);
+            if (!live()) return;
+            for (const [index, item] of items.entries()) {
+                if (!item.box) continue;
+                const link = makeButton("", () => navigate(item));
+                link.className = "pdf-viewer-link";
+                link.setAttribute("aria-label", item.url ? "External link " + item.url : "Internal link " + (index + 1));
+                position(link, item.box);
+                slot.append(link);
+            }
+        } catch {
+            if (!live()) return;
+            if (!slot.querySelector("canvas")) {
+                slot.append(element("p", "", "Page " + number + " could not be previewed."));
                 protectedActions.hidden = false;
             }
         }
-        if (!live()) return;
-        showHighlights();
-        previous.disabled = logical[0] <= 1;
-        next.disabled = logical.at(-1) >= documentPdf.numPages;
-        zoomOut.disabled = zoom <= .8;
-        zoomIn.disabled = zoom >= 2.5;
-        sheet.scrollTop = 0;
-        status.textContent = logical.length === 1 ? "Page " + logical[0] + " of " + documentPdf.numPages :
-            "Pages " + logical[0] + "–" + logical.at(-1) + " of " + documentPdf.numPages;
     }
+
 }
 
 function makeButton(label, click) {

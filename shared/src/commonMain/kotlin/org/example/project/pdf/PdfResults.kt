@@ -1,10 +1,25 @@
 package org.example.project.pdf
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import kotlinproject.shared.generated.resources.Res
+import kotlinproject.shared.generated.resources.result_success
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -49,16 +64,32 @@ internal fun PdfResultActions(
 ) {
     if (names.isEmpty() || preview == null && use == null) return
     var selected by remember(names) { mutableIntStateOf(0) }
-    if (names.size > 1) {
-        Text("Output ${selected + 1} of ${names.size}")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton({ selected-- }, enabled = enabled && selected > 0) { Text("Previous file") }
-            TextButton({ selected++ }, enabled = enabled && selected < names.lastIndex) { Text("Next file") }
+    val name = names[selected]
+    Surface(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(Res.drawable.result_success), null, Modifier.size(16.dp))
+            Text(if (names.size == 1) "PDF ready" else "${names.size} PDFs ready")
         }
     }
-    val name = names[selected]
+    Text(if (names.size == 1) "Your document is ready" else "Your documents are ready",
+        style = MaterialTheme.typography.titleLarge)
+    if (names.size > 1) {
+        Text("Output ${selected + 1} of ${names.size}", fontFamily = homeMono(),
+            style = MaterialTheme.typography.bodySmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val start = (selected / 6) * 6
+            if (start > 0) OutlinedButton({ selected = start - 1 }, enabled = enabled) { Text("Earlier files") }
+            for (index in start until minOf(start + 6, names.size)) {
+                FilterChip(selected == index, { selected = index }, enabled = enabled,
+                    label = { Text("File ${index + 1}") })
+            }
+            if (start + 6 < names.size) OutlinedButton({ selected = start + 6 }, enabled = enabled) { Text("More files") }
+        }
+    }
     PdfFileCard(name, if (preview != null) "Tap to preview" else "PDF", preview?.invoke(selected, name), enabled)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        use?.let { OutlinedButton({ it(selected, names[selected]) }, enabled = enabled) { Text("Use in another tool") } }
+    use?.let {
+        OutlinedButton({ it(selected, name) }, Modifier.fillMaxWidth(), enabled = enabled) { Text("Use in another tool") }
     }
 }
