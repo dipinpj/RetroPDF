@@ -31,8 +31,8 @@ kotlin {
 tasks.named("wasmJsBrowserDistribution") {
     doLast {
         val root = (this as Sync).destinationDir
-        val assets = root.walkTopDown().filter { file ->
-            file.isFile && !file.name.endsWith(".map") && file.name != "offline-assets.js"
+        val assets = root.walkTopDown().onEnter { directory -> directory == root || !directory.name.startsWith(".") }.filter { file ->
+            file.isFile && !file.name.startsWith(".") && !file.name.endsWith(".map") && file.name != "offline-assets.js"
         }.sortedBy { it.relativeTo(root).invariantSeparatorsPath }.toList()
         val digest = MessageDigest.getInstance("SHA-256")
         for (file in assets) {

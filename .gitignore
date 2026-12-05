@@ -4,6 +4,7 @@
 **/build/
 xcuserdata
 !src/**/build/
+!/webApp/src/webMain/resources/pdf-engine/vendor/pdfjs/build/
 local.properties
 .idea
 .DS_Store

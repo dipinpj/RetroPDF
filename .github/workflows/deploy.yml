@@ -46,6 +46,12 @@ jobs:
       - name: Build website
         run: ./gradlew :webApp:wasmJsBrowserDistribution
 
+      - name: Verify PDF preview assets
+        run: |
+          renderer=webApp/build/dist/wasmJs/productionExecutable/pdf-engine/vendor/pdfjs/build
+          test -s "$renderer/pdf.min.mjs"
+          test -s "$renderer/pdf.worker.min.mjs"
+
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
         with:

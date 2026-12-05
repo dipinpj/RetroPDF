@@ -468,7 +468,6 @@ private fun ReorderPageGrid(
                     val item = latestState.pages.getOrNull(latestWindow * REORDER_WINDOW + row * REORDER_COLUMNS + column)
                     if (!overCard || item == null) return@awaitEachGesture
                     if (mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
-                    if (!mouse && cardY > 44.dp.toPx()) return@awaitEachGesture
                     val dragSlop = if (mouse) 4.dp.toPx() else viewConfiguration.touchSlop
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -481,7 +480,6 @@ private fun ReorderPageGrid(
                             break
                         }
                         if (dragged == null) {
-                            if (!mouse && change.isConsumed) break
                             if ((change.position - point).getDistance() < dragSlop) continue
                             dragged = item
                             draft = latestState
@@ -558,7 +556,7 @@ private fun ReorderPageGrid(
                     }
                     TextButton({ changeWindow(shownWindow + 1) }, enabled = enabled && dragged == null && shownWindow < last) { Text("Next ›") }
                 }
-                if (edge == 0) Text("Drag a page with your mouse, or drag from the top of the card on touch screens.",
+                if (edge == 0) Text("Drag a page to move it. Hold at either edge to switch groups.",
                     Modifier.padding(start = 6.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall)
                 else {
                     Text(if (edge > 0) "Hold for next group" else "Hold for previous group",
