@@ -70,6 +70,9 @@ fun AndroidSplitWorkflow(
         val workspace = koinViewModel<AndroidPdfWorkspace>()
         PdfToolNavigation(
             homePdfPicker = { AndroidHomePdf(workspace) },
+            linkImport = { done ->
+                LinkImportScreen(workspace::loadUrl, workspace.copying, workspace.error, workspace.selected?.id, done)
+            },
             introSeen = introSeen,
             initialAppearance = remember(onboarding) { onboarding.getString("appearance", "System") ?: "System" },
             appearanceChanged = { appearance, dark ->
@@ -127,7 +130,7 @@ private fun AndroidHomePdf(workspace: AndroidPdfWorkspace) {
     open?.let { file -> AndroidPdfPreview(file.handle, file.name) { open = null } }
 
     workspace.error?.let { message ->
-        Text(message, color = MaterialTheme.colorScheme.error)
+        ToolMessage(message, error = true)
         TextButton(workspace::dismissError) { Text("Dismiss") }
     }
 }

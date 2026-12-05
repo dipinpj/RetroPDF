@@ -18,25 +18,7 @@ private external fun showLocalTestAd(): Boolean
 @Composable
 internal fun WebHomeGuide(wide: Boolean) {
     val showAd = remember { showLocalTestAd() }
-    if (wide && showAd) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Box(Modifier.weight(1f)) { HomeGuide() }
-            TestAdvertisement(Modifier.width(290.dp))
-        }
-    } else {
-        HomeGuide()
-        if (showAd) TestAdvertisement(Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun HomeGuide() {
-    RetroPanel {
-        Text("How it works", style = MaterialTheme.typography.titleLarge)
-        Text("1. Add a PDF or choose a tool.")
-        Text("2. Set the options for the edit you need.")
-        Text("3. Preview and download your result, or use it in another tool.")
-    }
+    if (showAd) TestAdvertisement(if (wide) Modifier.widthIn(max = 728.dp).fillMaxWidth() else Modifier.fillMaxWidth())
 }
 
 @Composable

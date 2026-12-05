@@ -1,13 +1,17 @@
 package org.example.project.pdf
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.keyframes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -15,22 +19,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.math.floor
 
 internal class PdfFilePreview(
     val key: Any,
@@ -53,20 +57,25 @@ internal fun PdfFileCard(
     changeLabel: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(16.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val canOpen = preview != null && !locked
     Surface(
-        Modifier.fillMaxWidth(), color = if (incoming) colors.tertiaryContainer else colors.surface, shape = shape,
-        border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 1.dp,
+        Modifier.fillMaxWidth().enterReveal(name),
+        color = if (incoming) colors.tertiaryContainer else colors.surface,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 11.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val cell = Modifier.weight(1f)
-            if (preview != null && !locked) {
+            if (canOpen) {
                 Surface(
-                    onClick = preview.open, enabled = enabled, modifier = cell.semantics { role = Role.Button },
-                    shape = shape, color = Color.Transparent,
+                    onClick = preview!!.open, enabled = enabled,
+                    modifier = cell.pressScale(interaction, 0.98f).semantics { role = Role.Button },
+                    shape = MaterialTheme.shapes.medium, color = Color.Transparent, interactionSource = interaction,
                 ) {
                     FileContents(name, details, preview, "Preview $name", eyebrow = eyebrow)
                 }
@@ -77,13 +86,13 @@ internal fun PdfFileCard(
                 if (changeLabel != null) {
                     TextButton(action, enabled = enabled) { Text(changeLabel) }
                 } else IconButton(action, enabled = enabled, modifier = Modifier.semantics { contentDescription = "Replace PDF" }) {
-                    if (changePainter != null) Icon(changePainter, null, Modifier.size(22.dp))
-                    else FileActionIcon(delete = false)
+                    if (changePainter != null) Icon(changePainter, null, Modifier.size(20.dp))
+                    else Icon(ToolkitIcons.Swap, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
                 }
             }
             remove?.let { action ->
                 IconButton(action, enabled = enabled, modifier = Modifier.semantics { contentDescription = "Remove PDF selection" }) {
-                    FileActionIcon(delete = true)
+                    Icon(ToolkitIcons.Close, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
                 }
             }
         }
@@ -100,20 +109,19 @@ private fun FileContents(
     eyebrow: String? = null,
 ) {
     Row(
-        Modifier.padding(end = 6.dp).then(
-            if (label == null) Modifier else Modifier.semantics { contentDescription = label },
-        ),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.padding(4.dp).then(if (label == null) Modifier else Modifier.semantics { contentDescription = label }),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PdfThumbnail(preview, locked)
-        Column {
-            eyebrow?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            eyebrow?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (details.isNotBlank()) Text(
                 details,
                 style = MaterialTheme.typography.bodySmall,
-                fontFamily = homeMono(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -126,9 +134,9 @@ private fun FileContents(
 internal fun PdfThumbnail(
     preview: PdfFilePreview?,
     locked: Boolean = false,
-    modifier: Modifier = Modifier.size(54.dp, 66.dp),
+    modifier: Modifier = Modifier.size(56.dp, 72.dp),
     animateReveal: Boolean = true,
-    backdrop: Color = MaterialTheme.colorScheme.secondaryContainer,
+    backdrop: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
     var loading by remember(preview?.key) { mutableStateOf(preview != null) }
     var image by remember(preview?.key) { mutableStateOf<ImageBitmap?>(null) }
@@ -144,9 +152,9 @@ internal fun PdfThumbnail(
             loading = false
         }
     }
+    val shape = RoundedCornerShape(8.dp)
     Box(
-        modifier.clip(RoundedCornerShape(7.dp))
-            .background(backdrop),
+        modifier.shadow(if (image != null) 3.dp else 0.dp, shape, clip = false).clip(shape).background(backdrop),
         contentAlignment = Alignment.Center,
     ) {
         val bitmap = image
@@ -154,92 +162,55 @@ internal fun PdfThumbnail(
             val reduced = LocalReducedMotion.current || !animateReveal
             val reveal = remember(preview?.key) { Animatable(if (reduced) 1f else 0f) }
             LaunchedEffect(reduced) {
-                if (reduced) reveal.snapTo(1f)
-                else reveal.animateTo(1f, keyframes {
-                    durationMillis = 300
-                    0.82f at 140
-                    1.045f at 225
-                })
+                if (reduced) reveal.snapTo(1f) else reveal.animateTo(1f, Motion.emphasized())
             }
             Image(
                 bitmap, null,
-                Modifier.fillMaxSize().padding(3.dp).graphicsLayer {
+                Modifier.fillMaxSize().background(Color.White).graphicsLayer {
                     val progress = reveal.value
                     alpha = progress.coerceIn(0f, 1f)
-                    translationY = 7.dp.toPx() * (1f - progress)
-                    rotationZ = -4f * (1f - progress)
+                    val scale = 0.92f + 0.08f * progress
+                    scaleX = scale
+                    scaleY = scale
                 },
                 contentScale = ContentScale.Fit,
             )
         } else if (locked) {
-            Text("LOCK", style = MaterialTheme.typography.labelSmall)
+            Icon(ToolkitIcons.Lock, "Password-protected", Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (preview != null && !loading && !animateReveal) {
-            Text("Preview unavailable", Modifier.padding(4.dp), style = MaterialTheme.typography.labelSmall,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("No preview", Modifier.padding(4.dp), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         } else {
             PaperScan(loading)
         }
     }
 }
 
+/** A blank page with a soft scan line while the real thumbnail renders. */
 @Composable
 private fun PaperScan(loading: Boolean) {
     val reduced = LocalReducedMotion.current
-    val sweep = remember { Animatable(0f) }
-    LaunchedEffect(loading, reduced) {
-        if (loading && !reduced) {
-            while (true) {
-                sweep.snapTo(0f)
-                sweep.animateTo(1f, tween(870, easing = LinearEasing))
-            }
-        } else sweep.snapTo(0f)
-    }
-    val ink = MaterialTheme.colorScheme.onSecondaryContainer
-    val coral = MaterialTheme.colorScheme.primary
+    val sweep = if (loading && !reduced) {
+        rememberInfiniteTransition(label = "scan").animateFloat(
+            0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "scan",
+        ).value
+    } else 0f
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = MaterialTheme.colorScheme.secondary
     Canvas(Modifier.fillMaxSize()) {
-        val step = floor(sweep.value * 9) / 9
-        val y = size.height * if (loading && !reduced) 0.12f + step * 0.05f else 0.17f
-        val x = size.width * 0.23f
-        val page = Size(size.width * 0.54f, size.height * 0.65f)
-        val radius = CornerRadius(3.dp.toPx())
-        drawRoundRect(ink.copy(alpha = 0.22f), Offset(x + 2.dp.toPx(), y + 3.dp.toPx()), page, radius)
-        drawRoundRect(Color.White, Offset(x, y), page, radius)
-        drawRoundRect(ink, Offset(x, y), page, radius, style = Stroke(1.dp.toPx()))
+        val x = size.width * 0.2f
+        val y = size.height * 0.16f
+        val page = Size(size.width * 0.6f, size.height * 0.68f)
+        drawRoundRect(Color.White, Offset(x, y), page, CornerRadius(3.dp.toPx()))
         repeat(3) {
-            val rowY = y + page.height * (0.28f + it * 0.17f)
-            drawLine(ink.copy(alpha = 0.55f), Offset(x + page.width * 0.19f, rowY),
-                Offset(x + page.width * (0.80f - it * 0.12f), rowY), 1.dp.toPx())
+            val rowY = y + page.height * (0.28f + it * 0.18f)
+            drawLine(ink.copy(alpha = 0.3f), Offset(x + page.width * 0.18f, rowY),
+                Offset(x + page.width * (0.82f - it * 0.14f), rowY), 1.dp.toPx())
         }
         if (loading && !reduced) {
-            val beam = size.height * (0.12f + step * 0.73f)
-            drawLine(coral.copy(alpha = 0.22f), Offset(size.width * 0.08f, beam), Offset(size.width * 0.92f, beam), 5.dp.toPx())
-            drawLine(coral, Offset(size.width * 0.08f, beam), Offset(size.width * 0.92f, beam), 1.5.dp.toPx())
-        }
-    }
-}
-
-@Composable
-private fun FileActionIcon(delete: Boolean) {
-    val ink = if (delete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(21.dp)) {
-        val u = size.minDimension / 24f
-        fun line(a: Int, b: Int, c: Int, d: Int) =
-            drawLine(ink, Offset(a * u, b * u), Offset(c * u, d * u), 1.7f * u)
-        if (delete) {
-            line(4, 6, 20, 6)
-            line(9, 3, 15, 3)
-            line(6, 6, 8, 21)
-            line(18, 6, 16, 21)
-            line(8, 21, 16, 21)
-            line(10, 10, 10, 17)
-            line(14, 10, 14, 17)
-        } else {
-            line(4, 15, 15, 4)
-            line(15, 4, 20, 9)
-            line(20, 9, 9, 20)
-            line(9, 20, 3, 21)
-            line(3, 21, 4, 15)
-            line(12, 7, 17, 12)
+            val beam = y + page.height * sweep
+            drawLine(accent.copy(alpha = 0.25f), Offset(size.width * 0.1f, beam), Offset(size.width * 0.9f, beam), 6.dp.toPx())
+            drawLine(accent, Offset(size.width * 0.1f, beam), Offset(size.width * 0.9f, beam), 1.5.dp.toPx())
         }
     }
 }

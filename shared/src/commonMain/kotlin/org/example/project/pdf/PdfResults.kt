@@ -1,29 +1,20 @@
 package org.example.project.pdf
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import kotlinproject.shared.generated.resources.Res
-import kotlinproject.shared.generated.resources.result_success
-import org.jetbrains.compose.resources.painterResource
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.Modifier
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -31,6 +22,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
 
@@ -70,43 +66,38 @@ internal fun PdfResultActions(
     if (names.isEmpty() || preview == null && use == null) return
     var selected by remember(names) { mutableIntStateOf(0) }
     val name = names[selected]
-    val reduced = LocalReducedMotion.current
-    val reveal = remember(names) { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(names, reduced) {
-        if (reduced) reveal.snapTo(1f)
-        else reveal.animateTo(1f, spring(dampingRatio = .82f, stiffness = 430f))
-    }
-    Column(Modifier.fillMaxWidth().graphicsLayer {
-        alpha = reveal.value.coerceIn(0f, 1f)
-        translationY = (1f - reveal.value) * 14.dp.toPx()
-    }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val colors = MaterialTheme.colorScheme
-        Surface(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-            color = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer,
-            shape = MaterialTheme.shapes.medium) {
-            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(Res.drawable.result_success), null, Modifier.size(16.dp))
-                Text(if (names.size == 1) "Your PDF is ready" else "${names.size} PDFs are ready",
-                    style = MaterialTheme.typography.titleMedium)
-            }
+    Column(
+        Modifier.fillMaxWidth().enterReveal(names, 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SuccessBadge(36.dp)
+            Text(
+                if (names.size == 1) "Your PDF is ready" else "${names.size} PDFs are ready",
+                style = MaterialTheme.typography.titleLarge,
+            )
         }
         if (names.size > 1) {
-            Text("Output ${selected + 1} of ${names.size}", fontFamily = homeMono(),
-                style = MaterialTheme.typography.bodySmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val start = (selected / 6) * 6
-                if (start > 0) OutlinedButton({ selected = start - 1 }, enabled = enabled) { Text("Earlier files") }
-                for (index in start until minOf(start + 6, names.size)) {
-                    FilterChip(selected == index, { selected = index }, enabled = enabled,
-                        label = { Text("File ${index + 1}") })
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 8.dp)) {
+                itemsIndexed(names) { index, _ ->
+                    FilterChip(
+                        selected == index, { selected = index }, enabled = enabled,
+                        label = { Text("File ${index + 1}", fontFamily = homeMono()) },
+                    )
                 }
-                if (start + 6 < names.size) OutlinedButton({ selected = start + 6 }, enabled = enabled) { Text("More files") }
             }
         }
-        PdfFileCard(name, if (preview != null) "Preview PDF" else "PDF", preview?.invoke(selected, name), enabled)
+        PdfFileCard(name, if (preview != null) "Tap to preview" else "PDF", preview?.invoke(selected, name), enabled)
         use?.let {
-            OutlinedButton({ it(selected, name) }, Modifier.fillMaxWidth(), enabled = enabled) { Text("Use in another tool") }
+            OutlinedButton({ it(selected, name) }, Modifier.fillMaxWidth().height(52.dp), enabled = enabled) {
+                Text("Continue with another tool")
+                Spacer(Modifier.width(8.dp))
+                Icon(ToolkitIcons.ArrowRight, null, Modifier.size(18.dp))
+            }
         }
     }
 }

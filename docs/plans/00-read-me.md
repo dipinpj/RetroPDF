@@ -6,7 +6,7 @@
 
 ## PDF expansion plans
 
-[PDF actions catalog and execution order](14-pdf-actions-catalog.md) links to every category plan and explains feasibility limits. [Organize pages](15-organize-pages.md), [Page layout](16-page-layout.md), [Optimization and inspection](17-optimization-and-inspection.md), [Stamps and annotations](18-stamps-and-annotations.md), [Content editing](19-content-editing.md), [Security, redaction and signing](20-security-redaction-and-signing.md), [Convert to PDF](21-convert-to-pdf.md), [Convert from PDF](22-convert-from-pdf.md), [Scanning and OCR](23-scan-and-ocr.md), [PDF forms](24-forms.md), [Extraction and comparison](25-extract-and-compare.md), and [Viewing and navigation](26-viewer-and-navigation.md) are implemented for Android and web. Fast web viewing is web-only. These plans extend the release roadmap.
+[PDF actions catalog and execution order](14-pdf-actions-catalog.md) links to every category plan and explains feasibility limits. [Organize pages](15-organize-pages.md), [Page layout](16-page-layout.md), [Optimization and inspection](17-optimization-and-inspection.md), [Stamps and annotations](18-stamps-and-annotations.md), [Content editing](19-content-editing.md), [Security, redaction and signing](20-security-redaction-and-signing.md), [Convert to PDF](21-convert-to-pdf.md), [Convert from PDF](22-convert-from-pdf.md), [Scanning and OCR](23-scan-and-ocr.md), [PDF forms](24-forms.md), [Extraction and comparison](25-extract-and-compare.md), and [Viewing and navigation](26-viewer-and-navigation.md) are implemented, and [Additional actions](28-additional-actions.md) lists the next set, for Android and web. Fast web viewing is web-only. These plans extend the release roadmap.
 
 ## Product brief
 

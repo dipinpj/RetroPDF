@@ -130,6 +130,9 @@ fun BrowserSplitWorkflow() {
         PdfToolNavigation(
             homeFooter = { wide -> WebHomeGuide(wide) },
             homePdfPicker = { BrowserHomePdf(workspace) },
+            linkImport = { done ->
+                LinkImportScreen(workspace::loadUrl, workspace.picking, workspace.error, workspace.selected?.id, done)
+            },
             introSeen = remember { introSeen() },
             initialAppearance = remember { storedAppearance() },
             appearanceChanged = ::storeAppearance,
