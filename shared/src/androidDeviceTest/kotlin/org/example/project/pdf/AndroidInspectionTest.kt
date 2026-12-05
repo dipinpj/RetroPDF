@@ -90,6 +90,32 @@ class AndroidInspectionTest {
         }
     }
 
+    @Test fun organizerThumbnailUsesRequestedPageFromStagedFile() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("organizer-thumbnail-", ".pdf", context.cacheDir)
+        try {
+            PDDocument().use { doc ->
+                doc.addPage(PDPage(PDRectangle(200f, 400f)))
+                doc.addPage(PDPage(PDRectangle(400f, 200f)))
+                doc.save(file)
+            }
+            val first = requireNotNull(renderAndroidThumbnail(context, file.absolutePath, 0))
+            try {
+                val second = requireNotNull(renderAndroidThumbnail(context, file.absolutePath, 1))
+                try {
+                    assertTrue(first.height > first.width)
+                    assertTrue(second.width > second.height)
+                } finally {
+                    second.recycle()
+                }
+            } finally {
+                first.recycle()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
     private fun fixture(file: File, insert: Boolean, bold: Boolean) {
         PDDocument().use { doc ->
             if (insert) {

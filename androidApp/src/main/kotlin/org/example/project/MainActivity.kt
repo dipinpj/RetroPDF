@@ -2,9 +2,11 @@ package org.example.project
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
@@ -17,7 +19,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var ads: AndroidExportAds
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
         ads = AndroidExportAds(this, adSession)
 
@@ -33,6 +38,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val billingState by billing.state.collectAsState()
             AndroidSplitWorkflow(
+                systemBarAppearance = { dark ->
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
+                },
                 onExportCompleted = adSession::recordExport,
                 onCompletedExportHome = ads::afterExportReturn,
                 openPrivacyOptions = if (ads.privacyOptionsRequired) ads::showPrivacyOptions else null,

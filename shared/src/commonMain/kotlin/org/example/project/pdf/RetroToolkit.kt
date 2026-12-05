@@ -7,6 +7,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +40,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -54,30 +57,48 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
-private val Ink = Color(0xFF232433)
-private val Paper = Color(0xFFF8F2E7)
-private val CardPaper = Color(0xFFFFFCF5)
-private val Peach = Color(0xFFFFD0B8)
-private val Plum = Color(0xFFE4DDF8)
-private val Mint = Color(0xFFD9E8C9)
-private val Gold = Color(0xFFF4DE9D)
-private val Coral = Color(0xFF8F392B)
-private val Rule = Color(0xFF8B8180)
 private val Mono = FontFamily.Monospace
-private val PanelShape = RoundedCornerShape(15.dp)
+private val PanelShape = RoundedCornerShape(20.dp)
 
-private val toolkitColors = lightColorScheme(
-    primary = Coral, onPrimary = Color.White, primaryContainer = Peach, onPrimaryContainer = Ink,
-    secondary = Color(0xFF585277), onSecondary = Color.White, secondaryContainer = Plum, onSecondaryContainer = Ink,
-    tertiary = Color(0xFF37572D), onTertiary = Color.White, tertiaryContainer = Mint, onTertiaryContainer = Ink,
-    background = Paper, onBackground = Ink, surface = CardPaper, onSurface = Ink,
-    surfaceVariant = Color(0xFFF0E8D9), onSurfaceVariant = Color(0xFF51494C),
-    surfaceContainer = Color(0xFFF2E9D9), surfaceContainerHigh = Color(0xFFEFE4D1),
-    outline = Rule, outlineVariant = Color(0xFFCEC1B1),
-    error = Color(0xFF9C2528), onError = Color.White, errorContainer = Color(0xFFFFE1DE), onErrorContainer = Ink,
+private val darkToolkitColors = darkColorScheme(
+    primary = Color(0xFFE2C38C), onPrimary = Color(0xFF19150E), primaryContainer = Color(0xFF40341F), onPrimaryContainer = Color(0xFFFFE6AC),
+    secondary = Color(0xFFCAC2E9), onSecondary = Color(0xFF171422), secondaryContainer = Color(0xFF332D4A), onSecondaryContainer = Color(0xFFE9DFFF),
+    tertiary = Color(0xFFA2D9C3), onTertiary = Color(0xFF101A16), tertiaryContainer = Color(0xFF243B36), onTertiaryContainer = Color(0xFFB6E7D4),
+    background = Color(0xFF101317), onBackground = Color(0xFFF3EFE8), surface = Color(0xFF1A2026), onSurface = Color(0xFFF3EFE8),
+    surfaceVariant = Color(0xFF252C34), onSurfaceVariant = Color(0xFFB8BEC7),
+    surfaceContainerLowest = Color(0xFF0D1013), surfaceContainerLow = Color(0xFF1A2026),
+    surfaceContainer = Color(0xFF222831), surfaceContainerHigh = Color(0xFF2A323B),
+    surfaceContainerHighest = Color(0xFF313943),
+    outline = Color(0xFF777E89), outlineVariant = Color(0xFF39424D),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF560C0B),
+    errorContainer = Color(0xFF482222), onErrorContainer = Color(0xFFFFDAD4),
 )
+
+private val lightToolkitColors = lightColorScheme(
+    primary = Color(0xFF684615), onPrimary = Color.White, primaryContainer = Color(0xFFF3E3C7),
+    onPrimaryContainer = Color(0xFF3D280B), secondary = Color(0xFF5E4F85), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFEDE7FC), onSecondaryContainer = Color(0xFF342553),
+    tertiary = Color(0xFF28644E), onTertiary = Color.White, tertiaryContainer = Color(0xFFE1F0E8),
+    onTertiaryContainer = Color(0xFF164835), background = Color(0xFFF6F4EE), onBackground = Color(0xFF242523),
+    surface = Color(0xFFFFFDFA), onSurface = Color(0xFF242523), surfaceVariant = Color(0xFFEEEAE2),
+    onSurfaceVariant = Color(0xFF585954), surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFFFDFA),
+    surfaceContainer = Color(0xFFEFECE5), surfaceContainerHigh = Color(0xFFEAE5DA),
+    surfaceContainerHighest = Color(0xFFE2DCD0), outline = Color(0xFF77756D), outlineVariant = Color(0xFFDAD5CA),
+    error = Color(0xFF9B302C), onError = Color.White, errorContainer = Color(0xFFFFE4DF), onErrorContainer = Color(0xFF761B18),
+)
+
+private enum class ToolkitAppearance(val label: String) { System("System"), Light("Light"), Dark("Dark") }
+
+private val toolkitColors: ColorScheme @Composable get() = MaterialTheme.colorScheme
+private val Ink: Color @Composable get() = toolkitColors.onSurface
+private val Paper: Color @Composable get() = toolkitColors.background
+private val CardPaper: Color @Composable get() = toolkitColors.surface
+private val Coral: Color @Composable get() = toolkitColors.primary
+private val Gold: Color @Composable get() = toolkitColors.primaryContainer
+private val Mint: Color @Composable get() = toolkitColors.tertiaryContainer
+private val Plum: Color @Composable get() = toolkitColors.secondaryContainer
+private val Peach: Color @Composable get() = toolkitColors.surfaceContainerHigh
 
 @Composable
 private fun toolkitTypography(): Typography {
@@ -163,6 +184,8 @@ internal fun PdfToolNavigation(
     homeSettings: (@Composable () -> Unit)? = null,
     homePdfPicker: (@Composable () -> Unit)? = null,
     homeFooter: (@Composable (Boolean) -> Unit)? = null,
+    initialAppearance: String = "System",
+    appearanceChanged: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     var destination by rememberSaveable { mutableStateOf("home") }
     var seen by rememberSaveable { mutableStateOf(introSeen) }
@@ -173,8 +196,18 @@ internal fun PdfToolNavigation(
     LaunchedEffect(showingHome) { onHomeChanged(showingHome) }
     registerBack(booted && seen && destination != "home", goHome)
 
+    var appearance by rememberSaveable { mutableStateOf(initialAppearance) }
+    val activeAppearance = ToolkitAppearance.entries.firstOrNull { it.name == appearance } ?: ToolkitAppearance.System
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (activeAppearance) {
+        ToolkitAppearance.System -> systemDark
+        ToolkitAppearance.Light -> false
+        ToolkitAppearance.Dark -> true
+    }
+    SideEffect { appearanceChanged(activeAppearance.name, dark) }
+
     MaterialTheme(
-        colorScheme = toolkitColors,
+        colorScheme = if (dark) darkToolkitColors else lightToolkitColors,
         typography = toolkitTypography(),
         shapes = Shapes(small = RoundedCornerShape(9.dp), medium = PanelShape, large = RoundedCornerShape(22.dp)),
     ) {
@@ -188,15 +221,26 @@ internal fun PdfToolNavigation(
                             completeIntro()
                         }
                         else -> {
-                            ToolkitBar(destination, openSettings = { destination = "settings" },
+                            if (tool != PdfTool.Organize) ToolkitBar(destination, openSettings = { destination = "settings" },
                                 removeAds = homeSettings?.let { { destination = "removeAds" } }, goHome = goHome)
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                            val reveal = remember(destination) { Animatable(if (reducedMotion) 1f else 0f) }
+                            LaunchedEffect(destination, reducedMotion) {
+                                if (reducedMotion) reveal.snapTo(1f)
+                                else reveal.animateTo(1f, tween(240))
+                            }
+                            Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
+                                alpha = reveal.value
+                                translationY = (1f - reveal.value) * 12.dp.toPx()
+                            }) {
                                 when {
                                     destination == "home" -> ToolkitHome(reducedMotion, homePdfPicker, homeFooter, { destination = "settings" }) { destination = it.name }
                                     destination == "settings" || destination == "removeAds" -> {
                                         ToolkitWorkspace {
-                                            ToolHeading(if (destination == "removeAds") "Remove ads" else "Settings", if (homeSettings != null) "Manage purchases and ad privacy." else "PDF tools that run on your device.")
-                                            RetroPanel {
+                                            val purchases = destination == "removeAds"
+                                            ToolHeading(if (purchases) "Remove ads" else "Settings", "")
+                                            if (!purchases) AppearancePanel(activeAppearance) { appearance = it.name }
+                                            if (homeSettings != null || openPrivacyOptions != null) RetroPanel {
+                                                if (!purchases) Text("Purchases and privacy", style = MaterialTheme.typography.titleMedium)
                                                 homeSettings?.invoke()
                                                 openPrivacyOptions?.let { open ->
                                                     TextButton(onClick = open) { Text("Ad privacy choices") }
@@ -267,17 +311,18 @@ private fun ToolkitBar(destination: String, openSettings: (() -> Unit)?, removeA
                     }
                     removeAds?.let { open ->
                         IconButton(onClick = open, modifier = Modifier.semantics { contentDescription = "Remove ads" }) {
+                            val accent = Coral
                             Canvas(Modifier.size(23.dp)) {
                                 val w = size.width
-                                drawCircle(Coral, w * .31f, Offset(w * .5f, w * .37f), style = Stroke(w * .07f))
+                                drawCircle(accent, w * .31f, Offset(w * .5f, w * .37f), style = Stroke(w * .07f))
                                 drawPath(Path().apply {
                                     moveTo(w * .3f, w * .61f)
                                     lineTo(w * .27f, w * .94f)
                                     lineTo(w * .5f, w * .81f)
                                     lineTo(w * .73f, w * .94f)
                                     lineTo(w * .7f, w * .61f)
-                                }, Coral, style = Stroke(w * .07f))
-                                drawCircle(Coral, w * .09f, Offset(w * .5f, w * .37f))
+                                }, accent, style = Stroke(w * .07f))
+                                drawCircle(accent, w * .09f, Offset(w * .5f, w * .37f))
                             }
                         }
                     }
@@ -304,9 +349,8 @@ private fun homeSans() = FontFamily(Font(Res.font.home_sans))
 @Composable
 internal fun homeMono() = FontFamily(Font(Res.font.home_mono))
 
-private val homeBorder = Color(0xFF81766B).copy(alpha = .30f)
-private val homeMuted = Color(0xFF59534F)
-private val homeTileShape = RoundedCornerShape(14.dp)
+private val homeBorder: Color @Composable get() = toolkitColors.outlineVariant
+private val homeMuted: Color @Composable get() = toolkitColors.onSurfaceVariant
 
 private val everydayTools = listOf(
     PdfTool.Split, PdfTool.Merge, PdfTool.Compress, PdfTool.Extract,
@@ -314,6 +358,29 @@ private val everydayTools = listOf(
 )
 
 private val LocalWideHome = compositionLocalOf { false }
+
+@Composable
+private fun AppearancePanel(active: ToolkitAppearance, change: (ToolkitAppearance) -> Unit) {
+    RetroPanel {
+        Text("Appearance", style = MaterialTheme.typography.titleLarge)
+        Text("Choose how the toolkit looks.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            ToolkitAppearance.entries.forEachIndexed { index, option ->
+                SegmentedButton(active == option, { change(option) },
+                    SegmentedButtonDefaults.itemShape(index, ToolkitAppearance.entries.size)) {
+                    Text(option.label)
+                }
+            }
+        }
+    }
+}
+
+private val toolGroups = listOf(
+    "Pages" to listOf(PdfTool.Split, PdfTool.Merge, PdfTool.Extract, PdfTool.Rotate, PdfTool.Organize, PdfTool.Layout),
+    "Edit and secure" to listOf(PdfTool.Watermark, PdfTool.Stamps, PdfTool.Protect, PdfTool.Security, PdfTool.Forms),
+    "Convert and scan" to listOf(PdfTool.Images, PdfTool.Convert, PdfTool.Export, PdfTool.Scan),
+    "Optimize and review" to listOf(PdfTool.Compress, PdfTool.Optimize, PdfTool.Inspect, PdfTool.Publishing),
+)
 
 @Composable
 private fun ToolkitHome(
@@ -325,119 +392,111 @@ private fun ToolkitHome(
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    var allTools by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
-    var files by rememberSaveable { mutableStateOf(false) }
-    val showTools: (Boolean) -> Unit = { show ->
-        allTools = show
-        files = false
-        query = ""
-        scope.launch {
-            if (reducedMotion) scroll.scrollTo(0) else scroll.animateScrollTo(0)
+    val select: (Int) -> Unit = { selected ->
+        if (selected != tab) {
+            tab = selected
+            scope.launch { scroll.scrollTo(0) }
         }
     }
+    val colors = MaterialTheme.colorScheme
+    val tabReveal = remember(tab) { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(tab, reducedMotion) {
+        if (reducedMotion) tabReveal.snapTo(1f)
+        else tabReveal.animateTo(1f, tween(180))
+    }
     Column(Modifier.fillMaxSize()) {
-        Box(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 16.dp),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            BoxWithConstraints(Modifier.widthIn(max = 1100.dp).fillMaxWidth()) {
-                val columns = when {
-                    maxWidth >= 900.dp -> 4
-                    maxWidth >= 300.dp -> 2
-                    else -> 1
-                }
-                val large = maxWidth >= 650.dp
-                val search = query.trim()
-                val tools = if (allTools) {
-                    PdfTool.entries.filter {
-                        it.title.contains(search, ignoreCase = true) ||
-                            it.description.contains(search, ignoreCase = true)
-                    }
-                } else everydayTools
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (!allTools) {
-                        Surface(
-                            shape = PanelShape,
-                            color = Color(0xFFDCE8D7),
-                            contentColor = Color(0xFF185743),
-                            border = BorderStroke(1.dp, Color(0xFFA6BFAE)),
-                        ) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                HomeGlyph("shield", Modifier.size(20.dp), Color(0xFF286247))
-                                Text("100% Local & Private — Your PDFs never leave your device. All editing happens offline.",
-                                    fontFamily = homeSans(), fontSize = 13.sp, lineHeight = 18.sp)
-                            }
-                        }
-                        pick?.let { CompositionLocalProvider(LocalWideHome provides large) { HomeCard { it() } } }
-                        if (!files && !large) Spacer(Modifier.height(16.dp))
-                    }
-                    if (!files) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(if (allTools) "All Tools" else "Everyday Tools",
-                                Modifier.weight(1f), fontFamily = homeSerif(), fontSize = 22.sp, lineHeight = 28.sp)
-                            if (!allTools) Text("${everydayTools.size} tools", fontFamily = homeMono(), fontSize = 12.sp, color = homeMuted)
-                            if (allTools) {
-                                TextButton(onClick = { showTools(false) }) { Text("Home") }
-                            }
-                        }
-                        if (allTools) {
-                            OutlinedTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Find a PDF tool") },
-                                singleLine = true,
-                            )
-                            if (tools.isEmpty()) {
-                                Text("No tools match your search.")
-                                TextButton(onClick = { query = "" }) { Text("Clear search") }
-                            }
-                        }
-                        for (row in tools.chunked(columns)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                for (tool in row) {
-                                    ToolCard(tool, reducedMotion, Modifier.weight(1f), compact = large) { open(tool) }
+        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+            .graphicsLayer { alpha = tabReveal.value; translationX = (1f - tabReveal.value) * 10.dp.toPx() }.padding(horizontal = 16.dp, vertical = 16.dp),
+            contentAlignment = Alignment.TopCenter) {
+            BoxWithConstraints(Modifier.widthIn(max = 1152.dp).fillMaxWidth()) {
+                val wide = maxWidth >= 900.dp
+                val columns = if (maxWidth >= 820.dp) 3 else if (maxWidth >= 300.dp) 2 else 1
+                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    when (tab) {
+                        0 -> {
+                            ToolHeading("PDF workspace", "Open a file or choose a tool to get started.")
+                            if (wide && pick != null) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp),
+                                    verticalAlignment = Alignment.Top) {
+                                    Column(Modifier.weight(0.85f)) {
+                                        CompositionLocalProvider(LocalWideHome provides true) { HomeCard { pick() } }
+                                    }
+                                    Column(Modifier.weight(1.45f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        QuickTools(3, reducedMotion, open) { select(1) }
+                                    }
                                 }
-                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                            } else {
+                                pick?.let { HomeCard { it() } }
+                                QuickTools(columns, reducedMotion, open) { select(1) }
                             }
                         }
-                        if (!allTools) {
-                            Spacer(Modifier.height(8.dp))
-                            Surface(onClick = { showTools(true) }, modifier = Modifier.fillMaxWidth(),
-                                shape = homeTileShape, color = CardPaper, shadowElevation = 2.dp,
-                                border = BorderStroke(1.dp, homeBorder)) {
-                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    HomeIconTile("grid", Color(0xFFEFE0D3), Coral)
-                                    Text("View All Tools", Modifier.weight(1f), fontFamily = homeSans(),
-                                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                                    HomeGlyph("down", Modifier.size(18.dp), Ink)
+                        1 -> {
+                            ToolHeading("All tools", "")
+                            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                                label = { Text("Search tools") }, leadingIcon = { HomeGlyph("search", Modifier.size(20.dp), colors.onSurfaceVariant) })
+                            val groups = toolGroups.mapNotNull { (name, entries) ->
+                                val matches = entries.filter { it.title.contains(query.trim(), true) || it.description.contains(query.trim(), true) }
+                                matches.takeIf { it.isNotEmpty() }?.let { name to it }
+                            }
+                            if (groups.isEmpty()) RetroPanel {
+                                Text("No matching tools", style = MaterialTheme.typography.titleMedium)
+                                TextButton({ query = "" }) { Text("Clear search") }
+                            }
+                            groups.forEach { (name, entries) ->
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(name, style = MaterialTheme.typography.titleLarge)
+                                    ToolGrid(entries, columns, reducedMotion, open)
                                 }
                             }
                         }
+                        else -> {
+                            ToolHeading("Current file", "")
+                            pick?.let { HomeCard { it() } }
+                        }
                     }
-                    if (!files) footer?.invoke(large)
-                    Spacer(Modifier.height(4.dp))
+                    if (tab == 0) footer?.invoke(wide)
                 }
             }
         }
-        HorizontalDivider(color = homeBorder)
-        Row(Modifier.fillMaxWidth().background(CardPaper).heightIn(min = 64.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            HomeTab("Home", "home", !allTools && !files) { showTools(false) }
-            HomeTab("All Tools", "grid", allTools) { showTools(true) }
-            if (pick != null) HomeTab("Files", "folder", files) { showTools(false); files = true }
-            HomeTab("Settings", "settings", false, settings)
+        Box(Modifier.fillMaxWidth().background(colors.background).padding(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center) {
+            Surface(Modifier.widthIn(max = 520.dp).fillMaxWidth(), shape = RoundedCornerShape(26.dp),
+                color = colors.surface, shadowElevation = 4.dp, border = BorderStroke(1.dp, colors.outlineVariant)) {
+                Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    HomeTab("Home", "home", tab == 0) { select(0) }
+                    HomeTab("Tools", "grid", tab == 1) { select(1) }
+                    if (pick != null) HomeTab("File", "folder", tab == 2) { select(2) }
+                    HomeTab("Settings", "settings", false, settings)
+                }
+            }
         }
     }
 }
 
+@Composable
+private fun QuickTools(columns: Int, reducedMotion: Boolean, open: (PdfTool) -> Unit, all: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("Common tools", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        TextButton(all) { Text("See all →") }
+    }
+    ToolGrid(everydayTools, columns, reducedMotion, open)
+}
+
+@Composable
+private fun ToolGrid(tools: List<PdfTool>, columns: Int, reducedMotion: Boolean, open: (PdfTool) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        tools.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                row.forEach { tool -> ToolCard(tool, reducedMotion, Modifier.weight(1f)) { open(tool) } }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun HomePdfPicker(onPick: () -> Unit, onLoad: (String) -> Unit, checking: Boolean = false) {
@@ -453,21 +512,24 @@ internal fun HomePdfPicker(onPick: () -> Unit, onLoad: (String) -> Unit, checkin
             contentAlignment = Alignment.Center) {
             HomeGlyph("add", Modifier.size(26.dp), Coral)
         }
-        Text("Open a PDF", fontFamily = homeSerif(), fontSize = 22.sp, lineHeight = 28.sp)
-        Text("Select a file from your device to split, merge, compress, or edit.",
+        Text("Add a PDF", fontFamily = homeSerif(), fontSize = 27.sp, lineHeight = 31.sp)
+        Text("Your documents are processed on this device.",
             modifier = if (wide) Modifier else Modifier.widthIn(max = 280.dp), fontFamily = homeSans(), fontSize = 14.sp,
             lineHeight = 19.sp, color = homeMuted, textAlign = if (wide) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center)
         Button(onPick, (if (wide) Modifier else Modifier.fillMaxWidth()).heightIn(min = 48.dp), enabled = !checking,
             shape = RoundedCornerShape(10.dp)) {
             if (!wide) {
-                HomeGlyph("folder", Modifier.size(20.dp), Color.White)
+                HomeGlyph("folder", Modifier.size(20.dp), toolkitColors.onPrimary)
                 Spacer(Modifier.width(8.dp))
             }
-            Text(if (checking) "Checking PDF…" else "Pick PDF File", fontFamily = homeSans(), fontSize = 15.sp)
+            Text(if (checking) "Checking PDF…" else "Choose file", fontFamily = homeSans(), fontSize = 15.sp)
         }
-        if (!wide) HorizontalDivider()
-        Column((if (wide) Modifier.widthIn(max = 410.dp) else Modifier).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("LOAD FROM URL", fontFamily = homeMono(), fontSize = 12.sp, color = homeMuted)
+        var showLink by rememberSaveable { mutableStateOf(false) }
+        TextButton({ showLink = !showLink }, enabled = !checking) {
+            Text(if (showLink) "Hide link import" else "Open a PDF link")
+        }
+        if (showLink) Column((if (wide) Modifier.widthIn(max = 410.dp) else Modifier).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BasicTextField(url, { url = it; invalid = false },
                     Modifier.weight(1f).heightIn(min = 44.dp)
@@ -486,47 +548,77 @@ internal fun HomePdfPicker(onPick: () -> Unit, onLoad: (String) -> Unit, checkin
                     })
                 OutlinedButton(enabled = !checking, shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, homeBorder),
-                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFEFE0D3), contentColor = Ink),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = toolkitColors.surfaceContainer, contentColor = Ink),
                     onClick = {
                     val link = url.trim()
                     invalid = !link.startsWith("https://", ignoreCase = true) || link.length <= 8
                     if (!invalid) onLoad(link)
                 }) { Text("Load") }
             }
-            Text(if (invalid) "Enter a valid HTTPS link." else "Enter a valid PDF link to load",
+            Text(if (invalid) "Enter a valid HTTPS link." else "Use a direct HTTPS link.",
                 fontFamily = homeMono(), fontSize = 11.sp,
                 color = if (invalid) MaterialTheme.colorScheme.error else toolkitColors.onSurfaceVariant)
         }
     }
 }
 
+private val PdfTool.glyph: String
+    get() = when (this) {
+        PdfTool.Split -> "cut"
+        PdfTool.Merge -> "layers"
+        PdfTool.Extract -> "extract"
+        PdfTool.Rotate -> "rotate"
+        PdfTool.Publishing -> "publish"
+        PdfTool.Inspect -> "search"
+        PdfTool.Forms -> "form"
+        PdfTool.Scan -> "scan"
+        PdfTool.Export -> "download"
+        PdfTool.Convert -> "convert"
+        PdfTool.Images -> "image"
+        PdfTool.Watermark -> "stamp"
+        PdfTool.Protect -> "lock"
+        PdfTool.Compress -> "compress"
+        PdfTool.Organize -> "reorder"
+        PdfTool.Security -> "shield"
+        PdfTool.Stamps -> "pen"
+        PdfTool.Layout -> "layout"
+        PdfTool.Optimize -> "settings"
+    }
+
 @Composable
-private fun ToolCard(tool: PdfTool, reducedMotion: Boolean, modifier: Modifier, compact: Boolean, open: () -> Unit) {
+private fun ToolCard(tool: PdfTool, reducedMotion: Boolean, modifier: Modifier, open: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed && !reducedMotion) 1f else 0f, spring(0.55f, 550f))
     val index = everydayTools.indexOf(tool)
-    val color = listOf(Peach, Mint, Plum, Gold)[if (index < 0) tool.mark % 4 else listOf(0, 1, 2, 3, 1, 0, 2, 3)[index]]
+    val accents = listOf(toolkitColors.primaryContainer to toolkitColors.onPrimaryContainer,
+        toolkitColors.tertiaryContainer to toolkitColors.onTertiaryContainer,
+        toolkitColors.secondaryContainer to toolkitColors.onSecondaryContainer)
+    val (fill, tint) = accents[tool.mark % accents.size]
     Surface(
         onClick = open,
         modifier = modifier.graphicsLayer {
-            translationY = press * 3.dp.toPx()
+            translationY = press * 2.dp.toPx()
+            scaleX = 1f - press * .035f
+            scaleY = scaleX
         },
         interactionSource = interaction,
         shape = PanelShape,
         color = CardPaper,
         contentColor = Ink,
-        border = BorderStroke(1.dp, Color(0xFFC6BAAC)),
-        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, homeBorder),
+        shadowElevation = if (pressed) 0.dp else 2.dp,
     ) {
         Column(
-            Modifier.heightIn(min = if (compact) 70.dp else 117.dp).padding(14.dp),
+            Modifier.heightIn(min = 104.dp).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (!compact) Box(Modifier.size(36.dp).background(color, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
-                if (index < 0) ToolGlyph(tool.mark, Modifier.size(20.dp))
-                else HomeGlyph(listOf("cut", "layers", "compress", "extract", "rotate", "stamp", "lock", "image")[index],
-                    Modifier.size(20.dp), Ink)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(32.dp).background(fill, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                    HomeGlyph(tool.glyph, Modifier.size(18.dp), tint)
+                }
+                HomeGlyph("launch", Modifier.size(15.dp), homeMuted)
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(if (index < 0) tool.title else listOf("Split PDF", "Merge PDFs", "Compress PDF", "Extract Pages",
@@ -570,9 +662,9 @@ internal fun RetroPanel(content: @Composable ColumnScope.() -> Unit) {
         shape = PanelShape,
         color = CardPaper,
         border = BorderStroke(1.dp, toolkitColors.outlineVariant),
-        shadowElevation = 2.dp,
+        shadowElevation = 1.dp,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 
@@ -581,19 +673,27 @@ internal fun JobProgress(label: String, cancel: (() -> Unit)?) {
     RetroPanel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Image(painterResource(Res.drawable.processing_pdf), null, Modifier.size(16.dp))
-            Text("Processing on this device", color = Coral, style = MaterialTheme.typography.labelLarge)
+            Text("Working locally", color = Coral, style = MaterialTheme.typography.labelLarge)
+        }
+        val reduced = LocalReducedMotion.current
+        val sweep = remember { Animatable(0f) }
+        LaunchedEffect(reduced) {
+            if (!reduced) while (isActive) {
+                sweep.snapTo(0f)
+                sweep.animateTo(1f, tween(1150, easing = LinearEasing))
+            }
         }
         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-            PaperStack(if (LocalReducedMotion.current) 1f else .72f, Modifier.size(112.dp))
+            PaperStack(1f, Modifier.size(112.dp), scanning = !reduced, scanPosition = sweep.value)
         }
         Text(label, style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (!LocalReducedMotion.current) LinearProgressIndicator(Modifier.fillMaxWidth())
         cancel?.let {
             OutlinedButton(it, Modifier.fillMaxWidth()) {
-                Image(painterResource(Res.drawable.processing_cancel), null, Modifier.size(20.dp))
+                Icon(painterResource(Res.drawable.processing_cancel), null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Cancel operation")
+                Text("Cancel")
             }
         }
     }
@@ -606,7 +706,7 @@ internal fun ToolMessage(message: String, error: Boolean = false) {
         Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(11.dp),
         color = if (error) colors.errorContainer else Mint,
-        contentColor = if (error) colors.onErrorContainer else Ink,
+        contentColor = if (error) colors.onErrorContainer else colors.onTertiaryContainer,
     ) {
         Text(message, Modifier.padding(12.dp))
     }
@@ -619,10 +719,10 @@ private fun Splash(reducedMotion: Boolean, done: () -> Unit) {
         if (!reducedMotion) scan.animateTo(1f, tween(660, easing = LinearEasing))
         done()
     }
-    Box(Modifier.fillMaxSize().background(Ink), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(CardPaper, Paper))), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
             PaperStack(scan.value, Modifier.size(138.dp), scanning = true)
-            Text("PDF Toolkit", style = MaterialTheme.typography.displaySmall, color = Paper)
+            Text("PDF Toolkit", style = MaterialTheme.typography.displaySmall, color = Ink)
         }
     }
 }
@@ -673,7 +773,13 @@ private fun Intro(reducedMotion: Boolean, finish: () -> Unit) {
                         rotationZ = (1f - feed.value) * if (page % 2 == 0) -13 else 13
                     })
                 }
-                Text("Step ${page + 1} of ${introCopy.size}", fontFamily = Mono, style = MaterialTheme.typography.labelMedium)
+                Row(Modifier.fillMaxWidth().semantics { contentDescription = "Step ${page + 1} of ${introCopy.size}" },
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    repeat(introCopy.size) { step ->
+                        Box(Modifier.weight(1f).height(3.dp)
+                            .background(if (step <= page) Coral else toolkitColors.outlineVariant, RoundedCornerShape(50)))
+                    }
+                }
                 Text(introCopy[page].first, style = MaterialTheme.typography.headlineMedium)
                 Text(introCopy[page].second)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -689,7 +795,11 @@ private fun Intro(reducedMotion: Boolean, finish: () -> Unit) {
 }
 
 @Composable
-private fun PaperStack(progress: Float, modifier: Modifier, scanning: Boolean = false) {
+private fun PaperStack(progress: Float, modifier: Modifier, scanning: Boolean = false, scanPosition: Float = progress) {
+    val accent = Coral
+    val foreground = Ink
+    val background = Paper
+    val lineColor = toolkitColors.outline
     Canvas(modifier) {
         val u = size.minDimension / 100f
         val x = (size.width - 54 * u) / 2
@@ -699,86 +809,48 @@ private fun PaperStack(progress: Float, modifier: Modifier, scanning: Boolean = 
         val radius = CornerRadius(5 * u)
         drawRoundRect(Color(0xFF131522), Offset(x + 9 * u, y + 12 * u), paperSize, radius)
         rotate(16f + (1 - progress) * 9f) {
-            drawRoundRect(Peach, Offset(x + 10 * u, y + 3 * u), paperSize, radius)
-            drawRoundRect(Ink, Offset(x + 10 * u, y + 3 * u), paperSize, radius, style = Stroke(2 * u))
+            drawRoundRect(accent.copy(alpha = .55f), Offset(x + 10 * u, y + 3 * u), paperSize, radius)
+            drawRoundRect(foreground, Offset(x + 10 * u, y + 3 * u), paperSize, radius, style = Stroke(2 * u))
         }
         rotate(-10f) {
             val origin = Offset(x - 4 * u, y - offset)
-            drawRoundRect(CardPaper, origin, paperSize, radius)
-            drawRoundRect(Ink, origin, paperSize, radius, style = Stroke(2 * u))
-            drawRoundRect(Coral, origin + Offset(10 * u, 13 * u), Size(20 * u, 9 * u), CornerRadius(2 * u))
+            drawRoundRect(Color(0xFFF2E9D6), origin, paperSize, radius)
+            drawRoundRect(background, origin, paperSize, radius, style = Stroke(2 * u))
+            drawRoundRect(accent, origin + Offset(10 * u, 13 * u), Size(20 * u, 9 * u), CornerRadius(2 * u))
             repeat(3) { line ->
                 val l = origin + Offset(10 * u, (35 + line * 8) * u)
-                drawLine(Ink, l, l + Offset((34 - line * 5) * u, 0f), 2 * u)
+                drawLine(lineColor, l, l + Offset((34 - line * 5) * u, 0f), 2 * u)
             }
         }
         if (scanning) {
-            val scan = (progress.coerceIn(0f, 1f) * 13).roundToInt() / 13f
+            val scan = scanPosition.coerceIn(0f, 1f)
             val stripe = y - 6 * u + 80 * u * scan
-            drawRect(Gold, Offset(x - 13 * u, stripe), Size(80 * u, 2 * u))
-        }
-    }
-}
-
-@Composable
-private fun ToolGlyph(mark: Int, modifier: Modifier) {
-    Canvas(modifier) {
-        val u = size.minDimension / 24f
-        fun line(x: Int, y: Int, xx: Int, yy: Int) =
-            drawLine(Ink, Offset(x * u, y * u), Offset(xx * u, yy * u), 1.55f * u)
-        fun sheet(x: Int, y: Int, w: Int, h: Int) =
-            drawRoundRect(Ink, Offset(x * u, y * u), Size(w * u, h * u), CornerRadius(2 * u), style = Stroke(1.55f * u))
-        when (mark) {
-            0 -> { sheet(4, 4, 7, 16); sheet(14, 4, 6, 16) }
-            1 -> { sheet(7, 7, 13, 14); line(4, 16, 4, 3); line(4, 3, 16, 3); line(10, 12, 17, 12); line(10, 16, 17, 16) }
-            2 -> { sheet(3, 5, 10, 15); line(10, 12, 21, 12); line(17, 8, 21, 12); line(17, 16, 21, 12) }
-            3 -> {
-                drawArc(Ink, -145f, 282f, false, Offset(4 * u, 4 * u), Size(16 * u, 16 * u), style = Stroke(1.55f * u))
-                line(4, 7, 4, 13); line(4, 13, 10, 13)
-            }
-            4 -> {
-                sheet(3, 4, 18, 16)
-                drawCircle(Ink, 2 * u, Offset(8 * u, 9 * u))
-                val peaks = Path().apply { moveTo(4 * u, 18 * u); lineTo(12 * u, 12 * u); lineTo(16 * u, 16 * u); lineTo(19 * u, 13 * u) }
-                drawPath(peaks, Ink, style = Stroke(1.55f * u))
-            }
-            5 -> { sheet(4, 4, 16, 16); line(7, 16, 17, 7); line(10, 18, 18, 11) }
-            6 -> {
-                sheet(5, 11, 14, 10)
-                drawArc(Ink, 180f, 180f, false, Offset(8 * u, 4 * u), Size(8 * u, 11 * u), style = Stroke(1.55f * u))
-                drawCircle(Ink, 1.4f * u, Offset(12 * u, 16 * u))
-            }
-            else -> {
-                sheet(9, 8, 6, 8)
-                line(3, 4, 7, 7); line(3, 8, 7, 7); line(7, 3, 7, 7)
-                line(21, 20, 17, 17); line(21, 16, 17, 17); line(17, 21, 17, 17)
-            }
+            drawRect(accent, Offset(x - 13 * u, stripe), Size(80 * u, 2 * u))
         }
     }
 }
 
 @Composable
 private fun HomeCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = homeTileShape, color = CardPaper,
-        shadowElevation = 2.dp, border = BorderStroke(1.dp, homeBorder)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = CardPaper,
+        shadowElevation = 6.dp, border = BorderStroke(1.dp, homeBorder)) {
+        Column(Modifier.background(Brush.linearGradient(listOf(toolkitColors.surfaceContainerHigh, CardPaper, Paper)))
+            .padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 
 @Composable
-private fun HomeIconTile(icon: String, fill: Color, ink: Color) {
-    Box(Modifier.size(36.dp).background(fill, RoundedCornerShape(8.dp)),
-        contentAlignment = Alignment.Center) { HomeGlyph(icon, Modifier.size(20.dp), ink) }
-}
-
-@Composable
 private fun HomeTab(label: String, icon: String, selected: Boolean, select: () -> Unit) {
-    val tint = if (selected) Coral else homeMuted
+    val tint = if (selected) toolkitColors.onPrimaryContainer else homeMuted
     Column(Modifier.widthIn(min = 60.dp).heightIn(min = 48.dp)
         .selectable(selected, role = Role.Tab, onClick = select).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        HomeGlyph(icon, Modifier.size(23.dp), tint)
-        Spacer(Modifier.height(4.dp))
+        Box(Modifier.size(width = 44.dp, height = 27.dp)
+            .background(if (selected) Gold else Color.Transparent, RoundedCornerShape(50)),
+            contentAlignment = Alignment.Center) {
+            HomeGlyph(icon, Modifier.size(18.dp), tint)
+        }
+        Spacer(Modifier.height(2.dp))
         Text(label, fontFamily = homeSans(), fontSize = 12.sp, color = tint)
     }
 }
@@ -800,6 +872,16 @@ private fun HomeGlyph(icon: String, modifier: Modifier, color: Color) {
         fun ring(x: Int, y: Int, r: Float) =
             drawCircle(color, r * u, Offset(x * u, y * u), style = stroke)
         when (icon) {
+            "launch" -> { poly(6, 18, 18, 6); poly(10, 6, 18, 6, 18, 14) }
+            "reorder" -> { poly(5, 4, 5, 19); poly(2, 7, 5, 4, 8, 7); poly(12, 6, 22, 6); poly(12, 12, 20, 12); poly(12, 18, 18, 18) }
+            "layout" -> { box(3, 3, 18, 18); poly(10, 3, 10, 21); poly(10, 10, 21, 10) }
+            "convert" -> { poly(4, 8, 18, 8, 14, 4); poly(18, 8, 14, 12); poly(20, 16, 6, 16, 10, 12); poly(6, 16, 10, 20) }
+            "download" -> { poly(12, 3, 12, 15); poly(7, 10, 12, 15, 17, 10); poly(4, 16, 4, 21, 20, 21, 20, 16) }
+            "scan" -> { poly(8, 3, 3, 3, 3, 8); poly(16, 3, 21, 3, 21, 8); poly(3, 16, 3, 21, 8, 21); poly(21, 16, 21, 21, 16, 21); poly(3, 12, 21, 12) }
+            "form" -> { box(4, 3, 16, 18); poly(7, 8, 10, 8); poly(12, 8, 17, 8); poly(7, 13, 10, 13); poly(12, 13, 17, 13); poly(7, 17, 17, 17) }
+            "publish" -> { box(4, 5, 16, 16); poly(8, 12, 12, 8, 16, 12); poly(12, 8, 12, 17) }
+            "pen" -> { poly(4, 20, 5, 15, 16, 4, 20, 8, 9, 19, 4, 20); poly(13, 7, 17, 11) }
+            "search" -> { ring(10, 10, 6f); poly(15, 15, 21, 21) }
             "document", "add", "extract" -> {
                 poly(6, 22, 5, 22, 5, 3, 14, 3, 19, 8, 19, 15)
                 poly(14, 3, 14, 8, 19, 8)

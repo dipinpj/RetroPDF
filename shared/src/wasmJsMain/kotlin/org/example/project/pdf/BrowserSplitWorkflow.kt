@@ -117,6 +117,12 @@ private external fun markIntroSeen()
 @JsFun("() => globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches")
 private external fun prefersReducedMotion(): Boolean
 
+@JsFun("() => { try { return localStorage.getItem('pdf-toolkit-appearance') || 'System' } catch (_) { return 'System' } }")
+private external fun storedAppearance(): String
+
+@JsFun("(appearance, dark) => { document.documentElement.dataset.toolkitTheme = dark ? 'dark' : 'light'; try { if (localStorage.getItem('pdf-toolkit-appearance') !== appearance) localStorage.setItem('pdf-toolkit-appearance', appearance) } catch (_) {} }")
+private external fun storeAppearance(appearance: String, dark: Boolean)
+
 @Composable
 fun BrowserSplitWorkflow() {
     KoinApplication(configuration = koinConfiguration { modules(splitModule, browserModule) }) {
@@ -125,6 +131,8 @@ fun BrowserSplitWorkflow() {
             homeFooter = { wide -> WebHomeGuide(wide) },
             homePdfPicker = { BrowserHomePdf(workspace) },
             introSeen = remember { introSeen() },
+            initialAppearance = remember { storedAppearance() },
+            appearanceChanged = ::storeAppearance,
             completeIntro = ::markIntroSeen,
             reducedMotion = prefersReducedMotion(),
             organize = { BrowserSplitContent(workspace, SinglePdfTool.Organize) },

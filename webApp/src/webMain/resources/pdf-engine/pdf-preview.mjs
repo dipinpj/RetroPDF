@@ -507,8 +507,13 @@ export function cancelPdfThumbnail(id) {
     thumbnailJobs.get(id)?.abort();
 }
 
+const pdfThumbnailCache = new WeakMap();
+
 export function requestPdfThumbnail(id, bytes, done, pageNumber = 1) {
     if (!bytes) { done(""); return; }
+    let cached = pdfThumbnailCache.get(bytes);
+    if (!cached) pdfThumbnailCache.set(bytes, cached = new Map());
+    if (cached.has(pageNumber)) { done(cached.get(pageNumber)); return; }
     const controller = new AbortController();
     thumbnailJobs.set(id, controller);
     thumbnailQueue = thumbnailQueue.then(async () => {
@@ -537,7 +542,12 @@ export function requestPdfThumbnail(id, bytes, done, pageNumber = 1) {
             if (!canvasContext) throw new Error("Thumbnail canvas unavailable");
             render = page.render({ canvasContext, viewport, background: "#ffffff" });
             await render.promise;
-            if (!signal.aborted) done(canvas.toDataURL("image/png").split(",")[1]);
+            if (!signal.aborted) {
+                const encoded = canvas.toDataURL("image/png").split(",")[1];
+                cached.set(pageNumber, encoded);
+                if (cached.size > 18) cached.delete(cached.keys().next().value);
+                done(encoded);
+            }
         } catch {
             if (!signal.aborted) done("");
         } finally {

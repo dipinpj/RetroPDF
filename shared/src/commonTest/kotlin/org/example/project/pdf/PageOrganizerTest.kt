@@ -7,6 +7,14 @@ import kotlin.test.assertTrue
 
 class PageOrganizerTest {
     @Test
+    fun sequenceCompactsOnlyConsecutivePagesFromTheSameDocument() {
+        val reordered = OrganizerState.from(12).move(2, 1)
+        assertEquals("1, 3, 2, 4–12", organizerSequenceLabel(reordered.pages))
+        val inserted = reordered.copy(selected = setOf(3)).insert(listOf(1 to 1, 1 to 2, 2 to 0), after = true)
+        assertEquals("1, 3, +1–+2, Blank, 2, 4–12", organizerSequenceLabel(inserted.pages))
+    }
+
+    @Test
     fun duplicatesHaveIndependentIdsAndCannotDeleteAllPages() {
         val selected = OrganizerState.from(3).toggle(2)
         val duplicated = selected.duplicate()

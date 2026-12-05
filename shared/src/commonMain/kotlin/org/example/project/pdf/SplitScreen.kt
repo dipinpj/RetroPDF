@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinproject.shared.generated.resources.organizer_swap
 
 internal enum class SinglePdfTool(val title: String, val mode: String) {
     Split("Split PDF", "split"),
@@ -158,197 +159,214 @@ internal fun SplitScreen(
     val title = tool.title
     val enabled = state.busy == null
     ToolkitWorkspace {
-        ToolHeading(title, tool.description())
-        RetroPanel {
-            if (state.name == null) {
-                Button(onClick = onPick, enabled = enabled) { Text("Choose PDF") }
-            } else {
-                val details = if (state.lockedInput) "Password-protected" else
-                    "${state.pageCount} ${if (state.pageCount == 1) "page" else "pages"}"
-                PdfFileCard(state.name, details, previewSource, enabled, state.lockedInput, change = onPick)
-            }
-            if (protecting && state.name != null && state.busy !in listOf("Choosing PDF…", "Inspecting PDF…")) {
-                key(state.name, state.lockedInput) {
-                    PasswordControls(state.lockedInput, enabled, onProtect)
+        if (organizing) {
+            val document = state.name
+            val editor = state.organizer
+            if (document != null && editor != null && state.pageCount > 0) {
+                key(state.sourceRevision) {
+                    PageOrganizer(editor, state.pageCount, state.donorName, state.donorCount, enabled,
+                        onOrganizer, pickDonor, organizerPreview, onSplit) { reorder ->
+                        val details = if (state.lockedInput) "Password-protected" else "${state.pageCount} pages · Local"
+                        PdfFileCard(document, details, previewSource, enabled, state.lockedInput,
+                            change = onPick, eyebrow = if (reorder) null else "SOURCE DOCUMENT",
+                            changePainter = org.jetbrains.compose.resources.painterResource(
+                                kotlinproject.shared.generated.resources.Res.drawable.organizer_swap))
+                    }
                 }
+            } else {
+                OrganizerHeader("Organize Pages")
+                if (document == null) RetroPanel { Button(onPick, enabled = enabled) { Text("Choose PDF") } }
+                else PdfFileCard(document, if (state.lockedInput) "Password-protected" else "Checking PDF…",
+                    previewSource, enabled, state.lockedInput, change = onPick)
             }
-            if (!protecting && state.pageCount > 0 && validation != null) {
-                if (securing) {
-                    key(state.sourceRevision) {
-                        SecurityControls(state.security, state.pageCount, enabled, state.stampImage, state.certificate,
-                            saveVerb == "Download", pickStampImage, pickCertificate, organizerPreview,
-                            { onSelection(SplitSelection.Security(it)) }, onProtect, onSplit)
-                    }
-                } else if (stamping) {
-                    key(state.sourceRevision) {
-                        StampControls(state.stamps, state.pageCount, enabled, validation, state.stampImage,
-                            pickStampImage, state.contentInventory, inspectContent, organizerPreview) { onSelection(SplitSelection.Stamp(it)) }
-                    }
-                } else if (optimizing) {
-                    OptimizationControls(state.optimization, saveVerb == "Download", enabled, validation, state.pageCount, state.repairOnly) {
-                        onSelection(SplitSelection.Optimize(it))
-                    }
-                } else if (layingOut) {
-                    LayoutControls(state.layout, state.pageCount, validation, enabled, organizerPreview) {
-                        onSelection(SplitSelection.Layout(it))
-                    }
-                } else if (organizing) {
-                    key(state.sourceRevision) {
-                        state.organizer?.let { PageOrganizer(it, state.donorName, state.donorCount, enabled, onOrganizer, pickDonor, organizerPreview) }
-                    }
-                } else if (compressing) {
-                    CompressionOptions(state.compressionPreset, state.compressionQuality, enabled, onCompressionPreset)
-                } else if (watermarking) {
-                    WatermarkControls(state, validation, enabled, onSelection)
-                } else if (rotating) {
-                    RotationControls(state, validate, enabled, onSelection)
-                    if (state.selectedRotation) {
-                        key(state.sourceRevision) {
-                            PageSelectionThumbnails(state.pageCount, state.extractExpression, enabled,
-                                { onSelection(SplitSelection.Rotate(it, state.rotationDegrees)) }, organizerPreview)
-                        }
-                    }
-                } else if (extracting) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((label, first) in listOf("Odd pages" to 1, "Even pages" to 2)) {
-                            TextButton({
-                                val pages = (first..state.pageCount step 2).joinToString(", ")
-                                onSelection(SplitSelection.Extract(pages))
-                            }, enabled = enabled && state.pageCount >= first) { Text(label) }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = state.extractExpression,
-                        onValueChange = { onSelection(SplitSelection.Extract(it)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Pages and ranges") },
-                        supportingText = { Text("Use commas, for example 5, 1–3. The PDF follows this order.") },
-                        enabled = enabled,
-                        singleLine = true,
-                        isError = state.extractExpression.isNotBlank() && validation is SplitValidation.Invalid,
-                    )
-                    key(state.sourceRevision) {
-                        PageSelectionThumbnails(state.pageCount, state.extractExpression, enabled,
-                            { onSelection(SplitSelection.Extract(it)) }, organizerPreview)
-                    }
+        } else {
+            ToolHeading(title, tool.description())
+            RetroPanel {
+                if (state.name == null) {
+                    Button(onClick = onPick, enabled = enabled) { Text("Choose PDF") }
                 } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = !state.grouped,
-                            onClick = { onSelection(SplitSelection.Rows(state.rows)) },
-                            enabled = enabled,
-                            label = { Text("Page ranges") },
-                        )
-                        FilterChip(
-                            selected = state.grouped,
-                            onClick = { onSelection(SplitSelection.FixedSize(state.groupSize)) },
-                            enabled = enabled,
-                            label = { Text("Fixed-size groups") },
-                        )
+                    val details = if (state.lockedInput) "Password-protected" else
+                        "${state.pageCount} ${if (state.pageCount == 1) "page" else "pages"}"
+                    PdfFileCard(state.name, details, previewSource, enabled, state.lockedInput, change = onPick)
+                }
+                if (protecting && state.name != null && state.busy !in listOf("Choosing PDF…", "Inspecting PDF…")) {
+                    key(state.name, state.lockedInput) {
+                        PasswordControls(state.lockedInput, enabled, onProtect)
                     }
-                    if (!state.grouped) {
-                        SplitVisualSequence(state, validation, enabled, organizerPreview, onSelection)
-                    }
-                    if (state.grouped) {
-                        TextButton({ onSelection(SplitSelection.FixedSize("1")) }, enabled = enabled) { Text("One PDF per page") }
+                }
+                if (!protecting && state.pageCount > 0 && validation != null) {
+                    if (securing) {
+                        key(state.sourceRevision) {
+                            SecurityControls(state.security, state.pageCount, enabled, state.stampImage, state.certificate,
+                                saveVerb == "Download", pickStampImage, pickCertificate, organizerPreview,
+                                { onSelection(SplitSelection.Security(it)) }, onProtect, onSplit)
+                        }
+                    } else if (stamping) {
+                        key(state.sourceRevision) {
+                            StampControls(state.stamps, state.pageCount, enabled, validation, state.stampImage,
+                                pickStampImage, state.contentInventory, inspectContent, organizerPreview) { onSelection(SplitSelection.Stamp(it)) }
+                        }
+                    } else if (optimizing) {
+                        OptimizationControls(state.optimization, saveVerb == "Download", enabled, validation, state.pageCount, state.repairOnly) {
+                            onSelection(SplitSelection.Optimize(it))
+                        }
+                    } else if (layingOut) {
+                        LayoutControls(state.layout, state.pageCount, validation, enabled, organizerPreview) {
+                            onSelection(SplitSelection.Layout(it))
+                        }
+                    } else if (compressing) {
+                        CompressionOptions(state.compressionPreset, state.compressionQuality, enabled, onCompressionPreset)
+                    } else if (watermarking) {
+                        WatermarkControls(state, validation, enabled, onSelection)
+                    } else if (rotating) {
+                        RotationControls(state, validate, enabled, onSelection)
+                        if (state.selectedRotation) {
+                            key(state.sourceRevision) {
+                                PageSelectionThumbnails(state.pageCount, state.extractExpression, enabled,
+                                    { onSelection(SplitSelection.Rotate(it, state.rotationDegrees)) }, organizerPreview)
+                            }
+                        }
+                    } else if (extracting) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for ((label, first) in listOf("Odd pages" to 1, "Even pages" to 2)) {
+                                TextButton({
+                                    val pages = (first..state.pageCount step 2).joinToString(", ")
+                                    onSelection(SplitSelection.Extract(pages))
+                                }, enabled = enabled && state.pageCount >= first) { Text(label) }
+                            }
+                        }
                         OutlinedTextField(
-                            value = state.groupSize,
-                            onValueChange = { onSelection(SplitSelection.FixedSize(it)) },
+                            value = state.extractExpression,
+                            onValueChange = { onSelection(SplitSelection.Extract(it)) },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Pages per file") },
+                            label = { Text("Pages and ranges") },
+                            supportingText = { Text("Use commas, for example 5, 1–3. The PDF follows this order.") },
                             enabled = enabled,
                             singleLine = true,
+                            isError = state.extractExpression.isNotBlank() && validation is SplitValidation.Invalid,
                         )
+                        key(state.sourceRevision) {
+                            PageSelectionThumbnails(state.pageCount, state.extractExpression, enabled,
+                                { onSelection(SplitSelection.Extract(it)) }, organizerPreview)
+                        }
                     } else {
-                        state.rows.forEachIndexed { index, value ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = value,
-                                    onValueChange = { input ->
-                                        onSelection(SplitSelection.Rows(state.rows.toMutableList().apply {
-                                            this[index] = input
-                                        }))
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    enabled = enabled,
-                                    isError = (validation as? SplitValidation.Invalid)?.row == index &&
-                                        value.isNotBlank(),
-                                    label = { Text("Range ${index + 1}") },
-                                    placeholder = { Text("e.g. 1–3") },
-                                    singleLine = true,
-                                )
-                                if (state.rows.size > 1) {
-                                    TextButton(
-                                        onClick = {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = !state.grouped,
+                                onClick = { onSelection(SplitSelection.Rows(state.rows)) },
+                                enabled = enabled,
+                                label = { Text("Page ranges") },
+                            )
+                            FilterChip(
+                                selected = state.grouped,
+                                onClick = { onSelection(SplitSelection.FixedSize(state.groupSize)) },
+                                enabled = enabled,
+                                label = { Text("Fixed-size groups") },
+                            )
+                        }
+                        if (!state.grouped) {
+                            SplitVisualSequence(state, validation, enabled, organizerPreview, onSelection)
+                        }
+                        if (state.grouped) {
+                            TextButton({ onSelection(SplitSelection.FixedSize("1")) }, enabled = enabled) { Text("One PDF per page") }
+                            OutlinedTextField(
+                                value = state.groupSize,
+                                onValueChange = { onSelection(SplitSelection.FixedSize(it)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Pages per file") },
+                                enabled = enabled,
+                                singleLine = true,
+                            )
+                        } else {
+                            state.rows.forEachIndexed { index, value ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = value,
+                                        onValueChange = { input ->
                                             onSelection(SplitSelection.Rows(state.rows.toMutableList().apply {
-                                                removeAt(index)
+                                                this[index] = input
                                             }))
                                         },
+                                        modifier = Modifier.weight(1f),
                                         enabled = enabled,
-                                    ) { Text("Remove") }
-                                }
-                            }
-                        }
-                        TextButton(
-                            onClick = { onSelection(SplitSelection.Rows(state.rows + "")) },
-                            enabled = enabled && state.rows.size < 30,
-                        ) { Text("Add range") }
-                    }
-                }
-                if (!rotating && !watermarking && !compressing && !organizing && !layingOut && !optimizing && !stamping && !securing) when (validation) {
-                    is SplitValidation.Valid -> {
-                        val selected = validation.outputs.sumOf { it.last - it.first + 1 }
-                        if (extracting) {
-                            Text("Selected pages: $selected")
-                            val order = validation.outputs.take(20).joinToString(", ") {
-                                if (it.first == it.last) "${it.first}" else "${it.first}–${it.last}"
-                            }
-                            val overflow = if (validation.outputs.size > 20) ", …" else ""
-                            Text("Output order: $order$overflow")
-                        } else {
-                            Surface(color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = MaterialTheme.shapes.medium) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("OUTPUT MANIFEST · ${validation.outputs.size} files", fontFamily = FontFamily.Monospace)
-                                    validation.outputs.take(6).forEachIndexed { index, span ->
-                                        Text("${index + 1}. Pages ${span.first}–${span.last} · ${span.last - span.first + 1} pages")
+                                        isError = (validation as? SplitValidation.Invalid)?.row == index &&
+                                            value.isNotBlank(),
+                                        label = { Text("Range ${index + 1}") },
+                                        placeholder = { Text("e.g. 1–3") },
+                                        singleLine = true,
+                                    )
+                                    if (state.rows.size > 1) {
+                                        TextButton(
+                                            onClick = {
+                                                onSelection(SplitSelection.Rows(state.rows.toMutableList().apply {
+                                                    removeAt(index)
+                                                }))
+                                            },
+                                            enabled = enabled,
+                                        ) { Text("Remove") }
                                     }
-                                    if (validation.outputs.size > 6) Text("+ ${validation.outputs.size - 6} more")
-                                    if (selected != state.pageCount) Text("${state.pageCount - selected} pages omitted")
+                                }
+                            }
+                            TextButton(
+                                onClick = { onSelection(SplitSelection.Rows(state.rows + "")) },
+                                enabled = enabled && state.rows.size < 30,
+                            ) { Text("Add range") }
+                        }
+                    }
+                    if (!rotating && !watermarking && !compressing && !organizing && !layingOut && !optimizing && !stamping && !securing) when (validation) {
+                        is SplitValidation.Valid -> {
+                            val selected = validation.outputs.sumOf { it.last - it.first + 1 }
+                            if (extracting) {
+                                Text("Selected pages: $selected")
+                                val order = validation.outputs.take(20).joinToString(", ") {
+                                    if (it.first == it.last) "${it.first}" else "${it.first}–${it.last}"
+                                }
+                                val overflow = if (validation.outputs.size > 20) ", …" else ""
+                                Text("Output order: $order$overflow")
+                            } else {
+                                Surface(color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = MaterialTheme.shapes.medium) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("OUTPUT MANIFEST · ${validation.outputs.size} files", fontFamily = FontFamily.Monospace)
+                                        validation.outputs.take(6).forEachIndexed { index, span ->
+                                            Text("${index + 1}. Pages ${span.first}–${span.last} · ${span.last - span.first + 1} pages")
+                                        }
+                                        if (validation.outputs.size > 6) Text("+ ${validation.outputs.size - 6} more")
+                                        if (selected != state.pageCount) Text("${state.pageCount - selected} pages omitted")
+                                    }
                                 }
                             }
                         }
-                    }
-                    is SplitValidation.Invalid -> {
-                        val edited = when {
-                            extracting -> state.extractExpression.isNotBlank()
-                            state.grouped -> state.groupSize.isNotBlank()
-                            else -> state.rows.any(String::isNotBlank)
+                        is SplitValidation.Invalid -> {
+                            val edited = when {
+                                extracting -> state.extractExpression.isNotBlank()
+                                state.grouped -> state.groupSize.isNotBlank()
+                                else -> state.rows.any(String::isNotBlank)
+                            }
+                            if (edited) Text(
+                                if (extracting && validation.row != null) {
+                                    "Item ${validation.row + 1}. ${validation.message(state.pageCount)}"
+                                } else validation.message(state.pageCount),
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
-                        if (edited) Text(
-                            if (extracting && validation.row != null) {
-                                "Item ${validation.row + 1}. ${validation.message(state.pageCount)}"
-                            } else validation.message(state.pageCount),
-                            color = MaterialTheme.colorScheme.error,
-                        )
                     }
-                }
-                if (!layingOut && !optimizing && !stamping && !securing) Text(if (organizing) "The new copy omits bookmarks, form fields, and signatures. Links to deleted pages are removed."
-                    else "Editing may affect signatures, bookmarks, and interactive forms.")
-                if (!securing) Button(onClick = onSplit, enabled = enabled && validation is SplitValidation.Valid &&
-                    !(optimizing && state.optimization.action == OptimizationAction.Linearize && saveVerb != "Download")) {
-                    Text(when {
-                        optimizing -> if (state.optimization.action == OptimizationAction.Inspect) "Inspect PDF" else "Apply optimization"
-                        layingOut -> "Apply layout"
-                        stamping && state.stamps.action == StampAction.Content -> "Apply content edits"
-                        stamping -> "Apply stamps and marks"
-                        organizing -> "Apply page changes"
-                        rotating -> "Apply rotation"
-                        watermarking -> "Apply watermark"
-                        tool == SinglePdfTool.Split && validation is SplitValidation.Valid -> "Split PDF (${validation.outputs.size} files)"
-                        else -> title
-                    })
+                    if (!organizing && !layingOut && !optimizing && !stamping && !securing) Text("Editing may affect signatures, bookmarks, and interactive forms.")
+                    if (!securing && !organizing) Button(onClick = onSplit, enabled = enabled && validation is SplitValidation.Valid &&
+                        !(optimizing && state.optimization.action == OptimizationAction.Linearize && saveVerb != "Download")) {
+                        Text(when {
+                            optimizing -> if (state.optimization.action == OptimizationAction.Inspect) "Inspect PDF" else "Apply optimization"
+                            layingOut -> "Apply layout"
+                            stamping && state.stamps.action == StampAction.Content -> "Apply content edits"
+                            stamping -> "Apply stamps and marks"
+                            organizing -> "Apply page changes"
+                            rotating -> "Apply rotation"
+                            watermarking -> "Apply watermark"
+                            tool == SinglePdfTool.Split && validation is SplitValidation.Valid -> "Split PDF (${validation.outputs.size} files)"
+                            else -> title
+                        })
+                    }
                 }
             }
         }

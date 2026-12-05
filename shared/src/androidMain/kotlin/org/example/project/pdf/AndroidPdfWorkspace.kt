@@ -189,11 +189,12 @@ internal suspend fun renderPdfPage(context: Context, handle: String, index: Int,
 // so picking a file does not depend on the device's native PDF rendering stack.
 internal suspend fun renderAndroidThumbnail(context: Context, handle: String, index: Int): Bitmap? =
     withContext(pdfPreviewDispatcher) {
-        val snapshot = File.createTempFile("pdf-thumbnail-", ".pdf", context.cacheDir)
+        val local = if (handle.startsWith("/")) File(handle) else null
+        val snapshot = if (local == null) File.createTempFile("pdf-thumbnail-", ".pdf", context.cacheDir) else null
         try {
-            copyViewerPdf(context, handle, snapshot)
+            if (snapshot != null) copyViewerPdf(context, handle, snapshot)
             PDFBoxResourceLoader.init(context.applicationContext)
-            viewerDocument(snapshot).use { doc ->
+            viewerDocument(local ?: checkNotNull(snapshot)).use { doc ->
                 if (doc.isEncrypted || index !in 0 until doc.numberOfPages) return@use null
                 val crop = doc.getPage(index).cropBox
                 val longest = maxOf(crop.width, crop.height)
@@ -203,15 +204,34 @@ internal suspend fun renderAndroidThumbnail(context: Context, handle: String, in
                     .renderImage(index, 192f / longest)
             }
         } finally {
-            snapshot.delete()
+            snapshot?.delete()
         }
     }
 
 internal fun androidFilePreview(
     context: Context, handle: String?, name: String, key: Any? = handle,
-    page: Int = 0, open: (String, String) -> Unit,
+    page: Int = 0, preferPlatformRenderer: Boolean = false, open: (String, String) -> Unit,
 ): PdfFilePreview? = if (handle == null || key == null) null else PdfFilePreview(
-    key, { renderAndroidThumbnail(context, handle, page)?.asImageBitmap() },
+    key, {
+        val platform = if (preferPlatformRenderer && handle.startsWith("/")) {
+            try {
+                renderPdfPage(context, handle, page, 192).first
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+        val bitmap = platform ?: try {
+            renderAndroidThumbnail(context, handle, page)
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            android.util.Log.w("PdfThumbnail", "Page thumbnail failed: ${failure.javaClass.simpleName}")
+            if (!preferPlatformRenderer && handle.startsWith("/")) renderPdfPage(context, handle, page, 192).first else null
+        }
+        bitmap?.asImageBitmap()
+    },
     { open(handle, name) },
 )
 

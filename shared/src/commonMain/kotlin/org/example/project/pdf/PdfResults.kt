@@ -1,6 +1,11 @@
 package org.example.project.pdf
 
-import androidx.compose.foundation.Image
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -65,31 +70,43 @@ internal fun PdfResultActions(
     if (names.isEmpty() || preview == null && use == null) return
     var selected by remember(names) { mutableIntStateOf(0) }
     val name = names[selected]
-    Surface(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(Res.drawable.result_success), null, Modifier.size(16.dp))
-            Text(if (names.size == 1) "PDF ready" else "${names.size} PDFs ready")
-        }
+    val reduced = LocalReducedMotion.current
+    val reveal = remember(names) { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(names, reduced) {
+        if (reduced) reveal.snapTo(1f)
+        else reveal.animateTo(1f, spring(dampingRatio = .82f, stiffness = 430f))
     }
-    Text(if (names.size == 1) "Your document is ready" else "Your documents are ready",
-        style = MaterialTheme.typography.titleLarge)
-    if (names.size > 1) {
-        Text("Output ${selected + 1} of ${names.size}", fontFamily = homeMono(),
-            style = MaterialTheme.typography.bodySmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val start = (selected / 6) * 6
-            if (start > 0) OutlinedButton({ selected = start - 1 }, enabled = enabled) { Text("Earlier files") }
-            for (index in start until minOf(start + 6, names.size)) {
-                FilterChip(selected == index, { selected = index }, enabled = enabled,
-                    label = { Text("File ${index + 1}") })
+    Column(Modifier.fillMaxWidth().graphicsLayer {
+        alpha = reveal.value.coerceIn(0f, 1f)
+        translationY = (1f - reveal.value) * 14.dp.toPx()
+    }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val colors = MaterialTheme.colorScheme
+        Surface(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            color = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer,
+            shape = MaterialTheme.shapes.medium) {
+            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(Res.drawable.result_success), null, Modifier.size(16.dp))
+                Text(if (names.size == 1) "Your PDF is ready" else "${names.size} PDFs are ready",
+                    style = MaterialTheme.typography.titleMedium)
             }
-            if (start + 6 < names.size) OutlinedButton({ selected = start + 6 }, enabled = enabled) { Text("More files") }
         }
-    }
-    PdfFileCard(name, if (preview != null) "Tap to preview" else "PDF", preview?.invoke(selected, name), enabled)
-    use?.let {
-        OutlinedButton({ it(selected, name) }, Modifier.fillMaxWidth(), enabled = enabled) { Text("Use in another tool") }
+        if (names.size > 1) {
+            Text("Output ${selected + 1} of ${names.size}", fontFamily = homeMono(),
+                style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val start = (selected / 6) * 6
+                if (start > 0) OutlinedButton({ selected = start - 1 }, enabled = enabled) { Text("Earlier files") }
+                for (index in start until minOf(start + 6, names.size)) {
+                    FilterChip(selected == index, { selected = index }, enabled = enabled,
+                        label = { Text("File ${index + 1}") })
+                }
+                if (start + 6 < names.size) OutlinedButton({ selected = start + 6 }, enabled = enabled) { Text("More files") }
+            }
+        }
+        PdfFileCard(name, if (preview != null) "Preview PDF" else "PDF", preview?.invoke(selected, name), enabled)
+        use?.let {
+            OutlinedButton({ it(selected, name) }, Modifier.fillMaxWidth(), enabled = enabled) { Text("Use in another tool") }
+        }
     }
 }

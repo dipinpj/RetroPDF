@@ -45,6 +45,7 @@ fun AndroidSplitWorkflow(
     openPrivacyOptions: (() -> Unit)? = null,
     onHomeChanged: (Boolean) -> Unit = {},
     homeSettings: (@Composable () -> Unit)? = null,
+    systemBarAppearance: (Boolean) -> Unit = {},
 ) {
     val appContext = LocalContext.current.applicationContext
     val onboarding = remember(appContext) { appContext.getSharedPreferences("toolkit-ui", Context.MODE_PRIVATE) }
@@ -70,6 +71,13 @@ fun AndroidSplitWorkflow(
         PdfToolNavigation(
             homePdfPicker = { AndroidHomePdf(workspace) },
             introSeen = introSeen,
+            initialAppearance = remember(onboarding) { onboarding.getString("appearance", "System") ?: "System" },
+            appearanceChanged = { appearance, dark ->
+                if (onboarding.getString("appearance", "System") != appearance) {
+                    onboarding.edit().putString("appearance", appearance).apply()
+                }
+                systemBarAppearance(dark)
+            },
             completeIntro = { onboarding.edit().putBoolean("intro-seen", true).apply() },
             reducedMotion = noMotion,
             registerBack = { enabled, back -> BackHandler(enabled, back) },
@@ -177,7 +185,8 @@ private fun AndroidSplitContent(model: AndroidSplitViewModel, workspace: Android
             pickDonor = { donorPicker.launch(arrayOf("application/pdf")) },
             organizerPreview = { page ->
                 val path = model.organizerPath(page.source)
-                androidFilePreview(context, path, page.label, path to page.page, page.page - 1) { file, label ->
+                androidFilePreview(context, path, page.label, path to page.page, page.page - 1,
+                    preferPlatformRenderer = tool == SinglePdfTool.Organize) { file, label ->
                     pagePreview = Triple(file, label, page.page - 1)
                 }
             },

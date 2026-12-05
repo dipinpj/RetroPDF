@@ -47,15 +47,19 @@ internal fun PdfFileCard(
     locked: Boolean = false,
     change: (() -> Unit)? = null,
     remove: (() -> Unit)? = null,
+    eyebrow: String? = null,
+    changePainter: androidx.compose.ui.graphics.painter.Painter? = null,
+    incoming: Boolean = false,
+    changeLabel: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
     Surface(
-        Modifier.fillMaxWidth(), color = colors.surface, shape = shape,
-        border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 2.dp,
+        Modifier.fillMaxWidth(), color = if (incoming) colors.tertiaryContainer else colors.surface, shape = shape,
+        border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 1.dp,
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 9.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+            Modifier.fillMaxWidth().padding(start = 11.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val cell = Modifier.weight(1f)
@@ -64,14 +68,17 @@ internal fun PdfFileCard(
                     onClick = preview.open, enabled = enabled, modifier = cell.semantics { role = Role.Button },
                     shape = shape, color = Color.Transparent,
                 ) {
-                    FileContents(name, details, preview, "Preview $name")
+                    FileContents(name, details, preview, "Preview $name", eyebrow = eyebrow)
                 }
             } else {
-                Box(cell) { FileContents(name, details, null, null, locked) }
+                Box(cell) { FileContents(name, details, null, null, locked, eyebrow) }
             }
             change?.let { action ->
-                IconButton(action, enabled = enabled, modifier = Modifier.semantics { contentDescription = "Replace PDF" }) {
-                    FileActionIcon(delete = false)
+                if (changeLabel != null) {
+                    TextButton(action, enabled = enabled) { Text(changeLabel) }
+                } else IconButton(action, enabled = enabled, modifier = Modifier.semantics { contentDescription = "Replace PDF" }) {
+                    if (changePainter != null) Icon(changePainter, null, Modifier.size(22.dp))
+                    else FileActionIcon(delete = false)
                 }
             }
             remove?.let { action ->
@@ -90,6 +97,7 @@ private fun FileContents(
     preview: PdfFilePreview?,
     label: String?,
     locked: Boolean = false,
+    eyebrow: String? = null,
 ) {
     Row(
         Modifier.padding(end = 6.dp).then(
@@ -100,6 +108,7 @@ private fun FileContents(
     ) {
         PdfThumbnail(preview, locked)
         Column {
+            eyebrow?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (details.isNotBlank()) Text(
                 details,
@@ -114,30 +123,35 @@ private fun FileContents(
 }
 
 @Composable
-internal fun PdfThumbnail(preview: PdfFilePreview?, locked: Boolean = false) {
+internal fun PdfThumbnail(
+    preview: PdfFilePreview?,
+    locked: Boolean = false,
+    modifier: Modifier = Modifier.size(54.dp, 66.dp),
+    animateReveal: Boolean = true,
+    backdrop: Color = MaterialTheme.colorScheme.secondaryContainer,
+) {
     var loading by remember(preview?.key) { mutableStateOf(preview != null) }
-    val image by produceState<ImageBitmap?>(null, preview?.key) {
-        value = null
+    var image by remember(preview?.key) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(preview?.key) {
         if (preview != null) {
-            try {
-                value = preview.thumbnail()
+            image = try {
+                preview.thumbnail()
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
-                value = null
-            } finally {
-                loading = false
+                null
             }
+            loading = false
         }
     }
     Box(
-        Modifier.size(54.dp, 66.dp).clip(RoundedCornerShape(7.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer),
+        modifier.clip(RoundedCornerShape(7.dp))
+            .background(backdrop),
         contentAlignment = Alignment.Center,
     ) {
         val bitmap = image
         if (bitmap != null) {
-            val reduced = LocalReducedMotion.current
+            val reduced = LocalReducedMotion.current || !animateReveal
             val reveal = remember(preview?.key) { Animatable(if (reduced) 1f else 0f) }
             LaunchedEffect(reduced) {
                 if (reduced) reveal.snapTo(1f)
@@ -159,6 +173,9 @@ internal fun PdfThumbnail(preview: PdfFilePreview?, locked: Boolean = false) {
             )
         } else if (locked) {
             Text("LOCK", style = MaterialTheme.typography.labelSmall)
+        } else if (preview != null && !loading && !animateReveal) {
+            Text("Preview unavailable", Modifier.padding(4.dp), style = MaterialTheme.typography.labelSmall,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         } else {
             PaperScan(loading)
         }
