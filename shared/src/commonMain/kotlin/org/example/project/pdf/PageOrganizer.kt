@@ -25,6 +25,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.lazy.LazyRow
@@ -394,6 +396,7 @@ private fun ReorderPageGrid(
     val latestChangeWindow by rememberUpdatedState(changeWindow)
     val latestColumnStep by rememberUpdatedState(columnStep)
     val latestWidth by rememberUpdatedState(width)
+    val latestLastWindow by rememberUpdatedState(last)
 
     fun moveDraft(target: Int) {
         val current = draft ?: return
@@ -458,9 +461,15 @@ private fun ReorderPageGrid(
                     val point = down.position
                     val column = (point.x / latestColumnStep).toInt().coerceIn(0, REORDER_COLUMNS - 1)
                     val row = (point.y / rowPx).toInt().coerceIn(0, 1)
-                    val header = point.y - row * rowPx <= 44.dp.toPx()
+                    val mouse = down.type == PointerType.Mouse
+                    val cardY = point.y - row * rowPx
+                    val overCard = point.x >= 0 && point.x - column * latestColumnStep < latestColumnStep - spacingPx
+                        && cardY >= 0 && cardY < rowPx - spacingPx
                     val item = latestState.pages.getOrNull(latestWindow * REORDER_WINDOW + row * REORDER_COLUMNS + column)
-                    if (!header || item == null) return@awaitEachGesture
+                    if (!overCard || item == null) return@awaitEachGesture
+                    if (mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+                    if (!mouse && cardY > 44.dp.toPx()) return@awaitEachGesture
+                    val dragSlop = if (mouse) 4.dp.toPx() else viewConfiguration.touchSlop
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -472,15 +481,17 @@ private fun ReorderPageGrid(
                             break
                         }
                         if (dragged == null) {
-                            if (change.isConsumed) break
-                            if ((change.position - point).getDistance() < viewConfiguration.touchSlop) continue
+                            if (!mouse && change.isConsumed) break
+                            if ((change.position - point).getDistance() < dragSlop) continue
                             dragged = item
                             draft = latestState
                             latestDraft(draft)
                         }
                         change.consume()
                         pointer = change.position
-                        if (pointer.x > edgePx && pointer.x < latestWidth - edgePx) {
+                        val holdPrevious = pointer.x <= edgePx && latestWindow > 0
+                        val holdNext = pointer.x >= latestWidth - edgePx && latestWindow < latestLastWindow
+                        if (!holdPrevious && !holdNext) {
                             val targetColumn = (pointer.x / latestColumnStep).toInt().coerceIn(0, REORDER_COLUMNS - 1)
                             val targetRow = (pointer.y / rowPx).toInt().coerceIn(0, 1)
                             moveDraft(latestWindow * REORDER_WINDOW + targetRow * REORDER_COLUMNS + targetColumn)
@@ -547,7 +558,7 @@ private fun ReorderPageGrid(
                     }
                     TextButton({ changeWindow(shownWindow + 1) }, enabled = enabled && dragged == null && shownWindow < last) { Text("Next ›") }
                 }
-                if (edge == 0) Text("Drag from the top of a card, or tap its number to move it.",
+                if (edge == 0) Text("Drag a page with your mouse, or drag from the top of the card on touch screens.",
                     Modifier.padding(start = 6.dp, bottom = 6.dp), style = MaterialTheme.typography.bodySmall)
                 else {
                     Text(if (edge > 0) "Hold for next group" else "Hold for previous group",
