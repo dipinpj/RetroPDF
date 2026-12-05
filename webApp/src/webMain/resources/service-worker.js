@@ -10,6 +10,9 @@ self.addEventListener("install", event => {
     event.waitUntil((async () => {
         const cache = await caches.open(cacheName);
         await cache.addAll([...offlineUrls].map(url => new Request(url, { cache: "reload" })));
+        // Activate only after the complete release is cached. Existing tabs can
+        // load it on refresh without waiting for every other tab to close.
+        await self.skipWaiting();
     })());
 });
 

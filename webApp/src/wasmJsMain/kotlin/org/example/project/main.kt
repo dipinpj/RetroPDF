@@ -6,7 +6,7 @@ import org.example.project.pdf.BrowserSplitWorkflow
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
-    ComposeViewport {
+    ComposeViewport(viewportContainerId = "toolkit-viewport") {
         BrowserSplitWorkflow()
     }
 }
