@@ -28,32 +28,19 @@ internal fun LayoutControls(
     preview: (OrganizedPage) -> PdfFilePreview?,
     update: (LayoutOptions) -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
     val action = options.action
-    OutlinedButton({ menu = !menu }, enabled = enabled) {
-        Text(action.label + if (menu) " ▴" else " ▾")
-    }
-    if (menu) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LayoutAction.entries.forEach { item ->
-                FilterChip(item == action, onClick = {
-                    menu = false
-                    if (item != action) {
-                        val amount = when (item) {
-                            LayoutAction.Spread -> "50"
-                            LayoutAction.Trim -> "3"
-                            LayoutAction.Grid -> "12"
-                            LayoutAction.Consistent -> "1"
-                            else -> "100"
-                        }
-                        val paper = if (item == LayoutAction.Booklet) options.paper % 2 else options.paper
-                        val edges = if (item in listOf(LayoutAction.Crop, LayoutAction.Margins)) List(4) { "5" } else options.edges
-                        update(options.copy(action = item, paper = paper, amount = amount, edges = edges))
-                    }
-                }, enabled = enabled, label = { Text(item.label) })
-            }
+    OptionPicker("Layout", LayoutAction.entries, action, { it.label }, { item ->
+        val amount = when (item) {
+            LayoutAction.Spread -> "50"
+            LayoutAction.Trim -> "3"
+            LayoutAction.Grid -> "12"
+            LayoutAction.Consistent -> "1"
+            else -> "100"
         }
-    }
+        val paper = if (item == LayoutAction.Booklet) options.paper % 2 else options.paper
+        val edges = if (item in listOf(LayoutAction.Crop, LayoutAction.Margins)) List(4) { "5" } else options.edges
+        update(options.copy(action = item, paper = paper, amount = amount, edges = edges))
+    }, enabled = enabled)
     val sample = (validation as? SplitValidation.Valid)?.outputs?.minOfOrNull { it.first } ?: 1
     if (action == LayoutAction.Trim || action == LayoutAction.Spread) {
         PdfFileCard("Page $sample", "Original page preview", preview(OrganizedPage(sample, 0, sample)), enabled)
@@ -121,7 +108,6 @@ internal fun LayoutControls(
     val imposed = action == LayoutAction.Grid || action == LayoutAction.Booklet
     LayoutField(options.expression, if (imposed) "Pages to include (optional)" else "Pages to edit (optional)", enabled,
         Modifier.fillMaxWidth()) { update(options.copy(expression = it)) }
-    Text("Leave blank for all $pageCount pages. Example: 1–3, 5.")
     if (action == LayoutAction.Booklet && validation is SplitValidation.Valid) {
         val pages = validation.outputs.flatMap { (it.first..it.last).toList() }.sorted()
         val sides = layoutBooklet(pages.size, options.reverse)
@@ -132,21 +118,17 @@ internal fun LayoutControls(
     }
     if (validation is SplitValidation.Invalid) Text(validation.message(pageCount), color = MaterialTheme.colorScheme.error)
     if (action in listOf(LayoutAction.Crop, LayoutAction.Trim, LayoutAction.Spread)) {
-        Text("Content outside the visible crop is still recoverable. Inspect the result before sharing.")
+        Hint("Content outside the visible crop is still recoverable. Inspect the result before sharing.")
     }
     if (action != LayoutAction.Crop && action != LayoutAction.Trim) {
-        Text("Recomposed pages keep vector content and omit annotations, links, and bookmarks. Oversized content may clip.")
+        Hint("Recomposed pages keep vector content and omit annotations, links, and bookmarks. Oversized content may clip.")
     }
     if (action == LayoutAction.Trim) Text("Trim detects white borders per page. Preview the result and adjust the padding before saving.")
 }
 
 @Composable
 private fun LayoutChoices(labels: List<String>, value: Int, enabled: Boolean, change: (Int) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.forEachIndexed { index, label ->
-            FilterChip(value == index, { change(index) }, label = { Text(label) }, enabled = enabled)
-        }
-    }
+    PillGroup(labels, value, change, enabled)
 }
 
 @Composable

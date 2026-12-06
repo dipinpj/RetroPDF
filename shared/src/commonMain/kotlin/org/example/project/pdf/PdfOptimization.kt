@@ -49,28 +49,21 @@ internal fun OptimizationControls(options: OptimizationOptions, browser: Boolean
     var expanded by remember { mutableStateOf(false) }
     val action = options.action
     if (repairOnly) Text("This PDF needs repair before other tools can use it.")
-    else OutlinedButton({ expanded = !expanded }, enabled = enabled) { Text(action.label + if (expanded) " ▴" else " ▾") }
-    if (expanded) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OptimizationAction.entries.forEach { item ->
-            FilterChip(action == item, {
-                expanded = false
-                update(options.copy(action = item))
-            }, enabled = enabled, label = { Text(item.label) })
-        }
-    }
+    else OptionPicker("Action", OptimizationAction.entries, action, { it.label }, { item ->
+        expanded = false
+        update(options.copy(action = item))
+    }, enabled = enabled)
     if (action == OptimizationAction.Metadata) {
-        Row {
-            FilterChip(options.info, { update(options.copy(info = !options.info)) }, label = { Text("Document info") }, enabled = enabled)
-            Spacer(Modifier.width(8.dp))
-            FilterChip(options.xmp, { update(options.copy(xmp = !options.xmp)) }, label = { Text("Document XMP") }, enabled = enabled)
-        }
+        ToggleTile("Document info", options.info, { update(options.copy(info = it)) }, enabled = enabled,
+            description = "Title, author, producer and dates")
+        ToggleTile("Document XMP", options.xmp, { update(options.copy(xmp = it)) }, enabled = enabled,
+            description = "The embedded XML metadata packet")
     }
     if (action == OptimizationAction.Downsample) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(800 to "Small", 1200 to "Balanced", 1600 to "High detail").forEach { (edge, label) ->
-                FilterChip(options.edge == edge, { update(options.copy(edge = edge)) }, label = { Text("$label · $edge px") }, enabled = enabled)
-            }
-        }
+        val edges = listOf(800, 1200, 1600)
+        SegmentedControl(listOf("Small", "Balanced", "High"), edges.indexOf(options.edge).coerceAtLeast(0),
+            { update(options.copy(edge = edges[it])) }, enabled)
+        Hint("Longest image edge: ${options.edge} px")
     }
     if (action.scoped) {
         OutlinedTextField(options.ranges, { update(options.copy(ranges = it.take(20_000))) }, Modifier.fillMaxWidth(),

@@ -45,3 +45,7 @@ Execute each plan in the existing KotlinProject after confirming its workspace a
 - First export requires no account and remains possible when ads, purchases, or the network are unavailable.
 - Output integrity and successful offline exports are release gates. Runtime document analytics are outside the initial scope. Use a scripted QA corpus and Play Console aggregate metrics.
 - Keep the paid tier focused on removing Android ads. A free web release and a one-time unlock are planning recommendations.
+
+## Design
+
+Every screen follows the [UI system (Ink, Paper & Ember)](../design/UI-SYSTEM.md): tokens, components, motion, writing and screen templates. Plans 28–36 cover the remaining PDF actions.

@@ -1,11 +1,13 @@
 package org.example.project.pdf
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -113,70 +115,94 @@ internal fun PublishingScreen(model: PublishingModel, pick: () -> Unit, save: (P
     use: (Published) -> Unit, web: Boolean = false) {
     val state by model.state.collectAsState()
     val enabled = state.busy == null
-    ToolkitWorkspace {
-        ToolHeading("Accessibility & publishing", "Review document structure and prepare a copy for publishing.")
-        RetroPanel {
-            OutlinedButton(pick, enabled = enabled) { Text(if (state.source == null) "Choose PDF" else "Change PDF") }
-            state.source?.let { PdfFileCard(it.name, "${it.count} pages", sourcePreview(it), enabled) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PublishingMode.entries.forEach { mode ->
-                    FilterChip(state.mode == mode, { model.mode(mode) }, enabled = enabled, label = { Text(mode.label) })
-                }
-            }
+    val goHome = LocalCompletedExportHome.current
+    val info = state.inventory
+    val showBar = (state.source != null || state.busy != null) &&
+        !(state.mode == PublishingMode.Structure && state.result == null && state.busy == null)
+    ToolkitWorkspace(bottomBar = if (!showBar) null else { {
+        val result = state.result
+        when {
+            result != null && state.saved -> ToolActionBar(
+                if (goHome != null) "Done" else "Saved", { goHome?.invoke() }, goHome != null, icon = ToolkitIcons.Check,
+            )
+            result != null -> ToolActionBar(if (web) "Download" else "Save", { save(result) }, enabled, busy = state.busy)
+            state.mode == PublishingMode.Archive -> ToolActionBar("Create archive copy", model::archive,
+                enabled && info?.editable == true, busy = state.busy, onCancel = model::cancel.takeUnless { state.busy == "Saving file" })
+            state.mode == PublishingMode.Structure -> ToolActionBar("Working", {}, false,
+                busy = state.busy, onCancel = model::cancel.takeUnless { state.busy == "Saving file" })
+            else -> ToolActionBar("Export check report", model::report, enabled && info != null,
+                busy = state.busy, onCancel = model::cancel.takeUnless { state.busy == "Saving file" })
         }
-        if (state.source != null && state.inventory == null && enabled) OutlinedButton(model::refresh) { Text("Retry checks") }
-        state.inventory?.let { info ->
+    } }) {
+        ToolHeading("Accessibility & publishing", "")
+        val source = state.source
+        if (source == null) ChooseFileCard("Choose a PDF to check", "Choose PDF", pick, enabled, ToolkitIcons.Accessibility)
+        else PdfFileCard(source.name, "${source.count} pages", sourcePreview(source), enabled, change = pick)
+        ChoiceChips(PublishingMode.entries, state.mode, { it.label }, enabled) { model.mode(it) }
+        if (source != null && info == null && enabled) OutlinedButton(model::refresh) { Text("Run checks again") }
+        info?.let { inventory ->
             RetroPanel {
-                if (!info.editable) Text("Signed or protected copies cannot be edited here.")
+                if (!inventory.editable) ToolMessage("Signed or protected PDFs can't be edited here.", error = true)
                 when (state.mode) {
                     PublishingMode.Structure -> {
-                        Text("Change the order of sibling tags or edit descriptions on existing Figure tags.")
-                        if (!info.hasTree) {
-                            Text("Add page-level section tags to simple untagged PDFs. This requires a manual accessibility review.")
-                            Button({ model.change(PublishingEdit("tag")) }, enabled = enabled && info.editable) { Text("Add page sections") }
+                        if (!inventory.hasTree) {
+                            Text("This PDF has no tags.", style = MaterialTheme.typography.titleSmall)
+                            FilledTonalButton({ model.change(PublishingEdit("tag")) }, enabled = enabled && inventory.editable) {
+                                Text("Add page section tags")
+                            }
                         }
-                        var start by remember(info) { mutableIntStateOf(0) }
-                        if (info.tags.size > 8) FlowRow {
-                            TextButton({ start -= 8 }, enabled = start > 0) { Text("Previous tags") }
-                            TextButton({ start += 8 }, enabled = start + 8 < info.tags.size) { Text("Next tags") }
-                        }
-                        info.tags.drop(start).take(8).forEach { tag -> key(tag.id) {
-                            Text(tag.label, style = MaterialTheme.typography.titleMedium)
-                            FlowRow {
-                                TextButton({ model.change(PublishingEdit("up", tag.id)) }, enabled = enabled && info.editable) { Text("Move earlier") }
-                                TextButton({ model.change(PublishingEdit("down", tag.id)) }, enabled = enabled && info.editable) { Text("Move later") }
+                        var shown by remember(inventory) { mutableIntStateOf(12) }
+                        inventory.tags.take(shown).forEach { tag -> key(tag.id) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(tag.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                IconButton({ model.change(PublishingEdit("up", tag.id)) }, enabled = enabled && inventory.editable) {
+                                    Icon(ToolkitIcons.ChevronDown, "Move earlier", Modifier.size(20.dp).graphicsLayer { rotationZ = 180f })
+                                }
+                                IconButton({ model.change(PublishingEdit("down", tag.id)) }, enabled = enabled && inventory.editable) {
+                                    Icon(ToolkitIcons.ChevronDown, "Move later", Modifier.size(20.dp))
+                                }
                             }
                             if (tag.label.trim() == "Figure") {
                                 var draft by remember(tag) { mutableStateOf(tag.alternate) }
                                 OutlinedTextField(draft, { draft = it.take(500) }, modifier = Modifier.fillMaxWidth(),
-                                    enabled = enabled && info.editable, label = { Text("Alternative text") })
-                                OutlinedButton({ model.change(PublishingEdit("alt", tag.id, draft)) }, enabled = enabled && info.editable) { Text("Prepare figure edit") }
+                                    shape = MaterialTheme.shapes.medium,
+                                    enabled = enabled && inventory.editable, label = { Text("Alternative text") },
+                                    trailingIcon = {
+                                        IconButton({ model.change(PublishingEdit("alt", tag.id, draft)) },
+                                            enabled = enabled && inventory.editable && draft != tag.alternate) {
+                                            Icon(ToolkitIcons.Check, "Apply alternative text", Modifier.size(20.dp))
+                                        }
+                                    })
                             }
                         } }
-                        Text("To make another edit on the resulting copy, open it from Home.")
+                        if (inventory.tags.size > shown) TextButton({ shown += 24 }) { Text("Show more tags") }
                     }
                     PublishingMode.Archive -> {
-                        Text("Creates an image-only PDF/A-2b candidate. Text selection, interactive fields, links, and tags are lost. Verify the saved copy using veraPDF.")
-                        Button(model::archive, enabled = enabled && info.editable) { Text("Prepare archive copy") }
+                        Text("Creates an image-only PDF/A-2b copy. Text selection, links, fields and tags are removed.",
+                            style = MaterialTheme.typography.bodyMedium)
                     }
                     else -> {
-                        Text("These checks screen for common issues. Independent validation and human review are still required.")
-                        info.checks.filter { it.type == state.mode.label }.forEach {
-                            Text(it.name, style = MaterialTheme.typography.titleMedium)
-                            Text(it.value)
+                        inventory.checks.filter { it.type == state.mode.label }.forEach {
+                            Column {
+                                Text(it.name, style = MaterialTheme.typography.titleSmall)
+                                Text(it.value, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
-                        Button(model::report, enabled = enabled) { Text("Prepare check report") }
                     }
                 }
             }
         }
-        state.busy?.let { JobProgress(it, model::cancel.takeUnless { state.busy == "Saving file" }) }
         state.error?.let { ToolMessage(it, error = true) }
         state.result?.let { result ->
-            RetroPanel {
+            Column(Modifier.revealOnAppear(result.name), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (result.pdf) PdfResultActions(listOf(result.name), enabled, { _, _ -> resultPreview(result) }, { _, _ -> use(result) })
-                else Text(result.name)
-                Button({ save(result) }, enabled = enabled) { Text(if (web) "Download" else "Save file") }
+                else RetroPanel {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SuccessBadge(32.dp)
+                        Text(result.name, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
                 if (state.saved) ToolMessage(if (web) "Download started." else "Saved successfully.")
             }
         }

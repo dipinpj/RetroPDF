@@ -1,5 +1,6 @@
 package org.example.project.pdf
 
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
@@ -69,6 +70,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -140,10 +146,13 @@ internal fun Modifier.pressScale(interaction: InteractionSource, pressedScale: F
 
 /** Fades and lifts content into place the first time it appears (or when [key] changes). */
 @Composable
-internal fun Modifier.enterReveal(key: Any? = Unit, offset: Dp = 12.dp): Modifier {
+internal fun Modifier.enterReveal(key: Any? = Unit, offset: Dp = 12.dp, delayMillis: Int = 0): Modifier {
     val reduced = LocalReducedMotion.current
     val progress = remember(key) { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(key) { progress.animateTo(1f, Motion.emphasized()) }
+    LaunchedEffect(key) {
+        if (delayMillis > 0 && !reduced) kotlinx.coroutines.delay(delayMillis.toLong())
+        progress.animateTo(1f, Motion.emphasized())
+    }
     return graphicsLayer {
         alpha = progress.value.coerceIn(0f, 1f)
         translationY = (1f - progress.value) * offset.toPx()
@@ -152,13 +161,25 @@ internal fun Modifier.enterReveal(key: Any? = Unit, offset: Dp = 12.dp): Modifie
 
 /* ---------- Building blocks ---------- */
 
+/**
+ * Monochrome icon chip. Category colour is deliberately not used here: a calm, ink-only
+ * icon set reads as one product rather than a collection of services.
+ */
 @Composable
-internal fun IconTile(icon: ImageVector, tint: CategoryTint, size: Dp = 42.dp, modifier: Modifier = Modifier) {
+internal fun IconTile(
+    icon: ImageVector,
+    @Suppress("UNUSED_PARAMETER") tint: CategoryTint,
+    size: Dp = 42.dp,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val dark = LocalDarkTheme.current
     Box(
-        modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(tint.container),
+        modifier.size(size).clip(RoundedCornerShape(size * 0.3f))
+            .background(if (dark) colors.surfaceContainerHigh else colors.surfaceContainer),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(size * 0.5f), tint = tint.content)
+        Icon(icon, null, Modifier.size(size * 0.48f), tint = colors.onSurface)
     }
 }
 
@@ -178,6 +199,7 @@ internal fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Un
 }
 
 /** The app's mark: a red tile with a page. */
+/** The mark: an ember tile with a page. Flat by design. */
 @Composable
 internal fun BrandMark(size: Dp = 34.dp) {
     Box(
@@ -189,17 +211,43 @@ internal fun BrandMark(size: Dp = 34.dp) {
 }
 
 @Composable
-internal fun ToolTopBar(onBack: () -> Unit, title: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
+internal fun ToolTopBar(
+    onBack: () -> Unit,
+    title: String? = null,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    iconKey: String? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.widthIn(max = 1160.dp).fillMaxWidth().height(64.dp).padding(horizontal = 14.dp),
+            Modifier.widthIn(max = 1160.dp).fillMaxWidth().height(68.dp).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             RoundIconButton(ToolkitIcons.Back, "Back", onBack)
+            if (icon != null) {
+                IconTile(icon, categoryTint(ToolCategory.Organize), 40.dp,
+                    if (iconKey != null) Modifier.sharedTool(iconKey) else Modifier)
+            }
             if (title != null) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    androidx.compose.animation.AnimatedContent(
+                        subtitle.orEmpty(),
+                        transitionSpec = {
+                            (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
+                                androidx.compose.animation.slideInVertically { it / 2 }) togetherWith
+                                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90))
+                        },
+                        label = "toolbar-subtitle",
+                    ) { text ->
+                        if (text.isNotEmpty()) {
+                            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
             } else Spacer(Modifier.weight(1f))
             trailing()
         }
@@ -207,12 +255,42 @@ internal fun ToolTopBar(onBack: () -> Unit, title: String? = null, trailing: @Co
 }
 
 @Composable
-internal fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text, modifier.padding(top = 8.dp, bottom = 2.dp, start = 4.dp),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+internal fun SectionLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER") category: ToolCategory? = null,
+) {
+    MonoLabel(text, modifier.padding(top = 12.dp, bottom = 2.dp, start = 4.dp))
+}
+
+/** Surface for Home tiles: a soft vertical gradient and a lit top edge. Pair with [cardShadow]. */
+@Composable
+internal fun Modifier.elevatedCard(shape: androidx.compose.ui.graphics.Shape): Modifier {
+    val dark = LocalDarkTheme.current
+    val top = if (dark) androidx.compose.ui.graphics.Color(0xFF1E1F26) else androidx.compose.ui.graphics.Color.White
+    val bottom = if (dark) androidx.compose.ui.graphics.Color(0xFF141519) else androidx.compose.ui.graphics.Color(0xFFFBFBF9)
+    val edge = if (dark) listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f), androidx.compose.ui.graphics.Color.White.copy(alpha = 0.02f))
+        else listOf(androidx.compose.ui.graphics.Color.White, androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.06f))
+    return this
+        .clip(shape)
+        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, bottom)))
+        .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(edge), shape)
+}
+
+/**
+ * Elevation for cards. Apply it to the outside of a Surface: shadows drawn inside a Surface
+ * are clipped by its shape. [glow] tints the shadow with the card's accent colour.
+ */
+internal fun Modifier.cardShadow(
+    shape: androidx.compose.ui.graphics.Shape,
+    elevation: Dp,
+    dark: Boolean,
+    glow: androidx.compose.ui.graphics.Color? = null,
+): Modifier {
+    val black = androidx.compose.ui.graphics.Color.Black
+    val ambient = glow?.copy(alpha = if (dark) 0.28f else 0.16f) ?: black.copy(alpha = if (dark) 0.5f else 0.08f)
+    val spot = glow?.copy(alpha = if (dark) 0.45f else 0.28f) ?: black.copy(alpha = if (dark) 0.8f else 0.16f)
+    return shadow(elevation, shape, clip = false, ambientColor = ambient, spotColor = spot)
 }
 
 @Composable
@@ -220,22 +298,26 @@ internal fun ToolTile(tool: PdfTool, onClick: () -> Unit, modifier: Modifier = M
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(26.dp)
+    val tint = categoryTint(tool.category)
+    val pressed by interaction.collectIsPressedAsState()
+    val lift by androidx.compose.animation.core.animateDpAsState(
+        if (pressed) 2.dp else 12.dp, Motion.press(), label = "tile-lift")
     Surface(
         onClick = {
             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
             onClick()
         },
-        modifier = modifier.pressScale(interaction),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
+        modifier = modifier.pressTilt(interaction).cardShadow(shape, lift, LocalDarkTheme.current, tint.end),
+        shape = shape,
+        color = androidx.compose.ui.graphics.Color.Transparent,
         interactionSource = interaction,
     ) {
         Column(
-            Modifier.fillMaxWidth().heightIn(min = 128.dp).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.elevatedCard(shape).fillMaxWidth().heightIn(min = 136.dp).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            IconTile(tool.icon, categoryTint(tool.category), 42.dp, Modifier.sharedTool("tool-icon-${tool.name}"))
+            IconTile(tool.icon, tint, 44.dp, Modifier.sharedTool("tool-icon-${tool.name}"))
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(tool.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(tool.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
@@ -250,12 +332,20 @@ internal fun ToolTile(tool: PdfTool, onClick: () -> Unit, modifier: Modifier = M
 internal fun ActionTile(action: CatalogAction, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(26.dp)
+    val pressed by interaction.collectIsPressedAsState()
+    val lift by androidx.compose.animation.core.animateDpAsState(
+        if (pressed) 2.dp else 12.dp, Motion.press(), label = "action-lift")
     Surface(
-        onClick = onClick, modifier = modifier.pressScale(interaction), shape = MaterialTheme.shapes.large,
-        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant), interactionSource = interaction,
+        onClick = onClick,
+        modifier = modifier.pressTilt(interaction)
+            .cardShadow(shape, lift, LocalDarkTheme.current, categoryTint(action.category).end),
+        shape = shape,
+        color = androidx.compose.ui.graphics.Color.Transparent, interactionSource = interaction,
     ) {
-        Column(Modifier.fillMaxWidth().heightIn(min = 128.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            IconTile(action.icon, categoryTint(action.category), 42.dp, Modifier.sharedTool("tool-icon-${action.destination}"))
+        Column(Modifier.elevatedCard(shape).fillMaxWidth().heightIn(min = 136.dp).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            IconTile(action.icon, categoryTint(action.category), 44.dp, Modifier.sharedTool("tool-icon-${action.destination}"))
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(action.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2)
@@ -268,12 +358,14 @@ internal fun ActionTile(action: CatalogAction, description: String, onClick: () 
 internal fun ActionRow(action: CatalogAction, subtitle: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(20.dp)
     Surface(
-        onClick = onClick, modifier = modifier.fillMaxWidth().pressScale(interaction, 0.98f),
-        shape = MaterialTheme.shapes.medium, color = colors.surface, interactionSource = interaction,
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().pressTilt(interaction, 0.98f, 2f).cardShadow(shape, 6.dp, LocalDarkTheme.current),
+        shape = shape, color = androidx.compose.ui.graphics.Color.Transparent, interactionSource = interaction,
     ) {
         Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.elevatedCard(shape).padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -288,11 +380,18 @@ internal fun ActionRow(action: CatalogAction, subtitle: String?, onClick: () -> 
 }
 
 @Composable
-internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+internal fun SearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier.fillMaxWidth().height(54.dp), shape = CircleShape, color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
+        modifier.fillMaxWidth().height(54.dp).cardShadow(CircleShape, 8.dp, LocalDarkTheme.current).elevatedCard(CircleShape),
+        shape = CircleShape,
+        color = androidx.compose.ui.graphics.Color.Transparent,
     ) {
         Row(
             Modifier.padding(start = 18.dp, end = 8.dp),
@@ -306,7 +405,9 @@ internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: 
                 }
                 BasicTextField(
                     query, onQuery,
-                    Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+                    Modifier.fillMaxWidth()
+                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                        .semantics { contentDescription = placeholder },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                     cursorBrush = SolidColor(colors.secondary),
@@ -326,22 +427,46 @@ internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: 
 /* ---------- Tool screen primitives (used by every tool) ---------- */
 
 @Composable
-internal fun ToolkitWorkspace(content: @Composable ColumnScope.() -> Unit) {
-    Box(
-        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 48.dp),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            Modifier.widthIn(max = 720.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            content = content,
-        )
+internal fun ToolkitWorkspace(
+    bottomBar: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = if (bottomBar == null) 48.dp else 24.dp),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                content = content,
+            )
+        }
+        if (bottomBar != null) {
+            // The bar lifts with a soft shadow only while content scrolls underneath it.
+            val lifted by animateFloatAsState(if (scroll.canScrollForward) 1f else 0f, Motion.smooth(), label = "bar-lift")
+            Surface(
+                Modifier.fillMaxWidth().graphicsLayer { shadowElevation = 10.dp.toPx() * lifted },
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.widthIn(max = 720.dp).fillMaxWidth()) { bottomBar() }
+                }
+            }
+        }
     }
 }
 
 @Composable
 internal fun ToolHeading(title: String, description: String, action: CatalogAction? = null) {
+    val bar = LocalToolBar.current
+    if (bar != null) {
+        // The top bar already shows the title; the heading only feeds it a live subtitle.
+        androidx.compose.runtime.LaunchedEffect(bar, description) { bar.subtitle = description.ifBlank { null } }
+        return
+    }
     val tool = LocalCurrentTool.current
     Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when {
@@ -488,72 +613,14 @@ internal fun SuccessBadge(size: Dp = 40.dp) {
 
 /* ---------- File entry ---------- */
 
-/**
- * Home's empty state. [onLoad] is kept for platform callers; link import now has its
- * own screen in the catalog.
- */
+/** Home's empty state: the glowing hero card. Link import has its own screen in the catalog. */
 @Composable
 internal fun HomePdfPicker(
     onPick: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onLoad: (String) -> Unit,
     checking: Boolean = false,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val reduced = LocalReducedMotion.current
-    val interaction = remember { MutableInteractionSource() }
-    val dash = colors.outline.copy(alpha = 0.45f)
-    val bob = if (reduced) 0f else {
-        rememberInfiniteTransition(label = "bob").animateFloat(
-            -3f, 3f, infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob",
-        ).value
-    }
-    Surface(
-        onClick = onPick,
-        enabled = !checking,
-        modifier = Modifier.fillMaxWidth().pressScale(interaction, 0.985f).drawWithContent {
-            drawContent()
-            val inset = 1.dp.toPx()
-            drawRoundRect(
-                dash, topLeft = Offset(inset, inset), size = Size(size.width - inset * 2, size.height - inset * 2),
-                cornerRadius = CornerRadius(24.dp.toPx()),
-                style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
-            )
-        },
-        shape = MaterialTheme.shapes.large,
-        color = colors.surfaceContainerLow,
-        interactionSource = interaction,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(
-                Modifier.size(64.dp).graphicsLayer { translationY = bob * density }
-                    .clip(CircleShape).background(colors.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(ToolkitIcons.Upload, null, Modifier.size(28.dp), tint = colors.onSecondaryContainer)
-            }
-            Text("Open a PDF", style = MaterialTheme.typography.headlineSmall)
-            Text(
-                "It stays on your device.",
-                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(2.dp))
-            Button(onPick, Modifier.heightIn(min = 52.dp).widthIn(min = 200.dp), enabled = !checking) {
-                if (checking) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = colors.onPrimary, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Opening…")
-                } else {
-                    Icon(ToolkitIcons.File, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Choose file")
-                }
-            }
-        }
-    }
+    HeroEmpty(onPick, checking)
 }
 
 /** Opens a PDF from an HTTPS link. Returns Home once the file is ready. */

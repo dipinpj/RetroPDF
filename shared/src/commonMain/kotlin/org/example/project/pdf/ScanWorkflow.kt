@@ -6,7 +6,10 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.Crossfade
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -246,106 +249,129 @@ internal fun ScanScreen(
     val state by model.state.collectAsState()
     val enabled = state.busy == null
     val current = state.edit
+    val goHome = LocalCompletedExportHome.current
     var adjusted by remember(state.page) { mutableStateOf(false) }
-    ToolkitWorkspace {
-        ToolHeading("Scan & OCR", "Correct scanned pages and recognize printed text on this device.")
-        RetroPanel {
-            OutlinedButton(choose, enabled = enabled) {
-                Text(if (state.input == null) "Choose PDF or images" else "Change files")
-            }
-            state.input?.let { input ->
-                Text(input.name, style = MaterialTheme.typography.titleMedium)
-                FlowRow {
-                    TextButton({ model.page(state.page - 1); adjusted = false }, enabled = enabled && state.page > 1) { Text("Previous page") }
-                    Text("Page ${state.page} of ${input.pages}", modifier = Modifier.padding(top = 12.dp))
-                    TextButton({ model.page(state.page + 1); adjusted = false }, enabled = enabled && state.page < input.pages) { Text("Next page") }
+    val textMode = state.mode in setOf(ScanOutput.Text, ScanOutput.Markdown)
+    ToolkitWorkspace(bottomBar = if (state.input == null && state.busy == null) null else { {
+        val result = state.result
+        val recognized = state.recognized
+        when {
+            result != null && state.saved -> ToolActionBar(
+                if (goHome != null) "Done" else "Saved", { goHome?.invoke() }, goHome != null, icon = ToolkitIcons.Check,
+            )
+            result != null -> ToolActionBar(if (web) "Download" else "Save", { save(result) }, enabled, busy = state.busy)
+            recognized != null -> ToolActionBar("Use this text", model::confirmText, enabled && recognized.isNotBlank(),
+                busy = state.busy)
+            else -> ToolActionBar(if (textMode) "Recognize text" else "Create ${state.mode.label}", model::create, enabled,
+                busy = state.busy, onCancel = model::cancel.takeIf { state.busy != "Saving export" })
+        }
+    } }) {
+        ToolHeading("Scan & OCR", "")
+        val input = state.input
+        if (input == null) {
+            ChooseFileCard("Choose a scanned PDF or photos", "Choose files", choose, enabled, ToolkitIcons.Scan)
+        } else {
+            PdfFileCard(input.name, "${input.pages} ${if (input.pages == 1) "page" else "pages"}", null, enabled, change = choose)
+        }
+        state.original?.let { original ->
+            RetroPanel {
+                if (input != null && input.pages > 1) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RoundIconButton(ToolkitIcons.Back, "Previous page",
+                            { if (enabled && state.page > 1) { model.page(state.page - 1); adjusted = false } })
+                        Text("Page ${state.page} of ${input.pages}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                            textAlign = TextAlign.Center)
+                        RoundIconButton(ToolkitIcons.ChevronRight, "Next page",
+                            { if (enabled && state.page < input.pages) { model.page(state.page + 1); adjusted = false } })
+                    }
                 }
-            }
-            state.original?.let { original ->
+                SegmentedControl(listOf("Adjust edges", "Preview cleanup"), if (adjusted) 1 else 0, {
+                    adjusted = it == 1
+                    if (adjusted) model.preview()
+                }, enabled && current.quad.valid)
                 val corrected = state.adjusted.takeIf { adjusted }
-                if (corrected != null) {
-                    Image(corrected, "Corrected scan", modifier = Modifier.heightIn(max = 380.dp).fillMaxWidth())
-                } else {
-                    ScanGuides(original, current.quad, enabled, model::corner)
+                Crossfade(corrected, label = "scan-view") { image ->
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        if (image != null) {
+                            Image(image, "Cleaned scan", modifier = Modifier.heightIn(max = 420.dp).fillMaxWidth())
+                        } else {
+                            ScanGuides(original, current.quad, enabled && !adjusted, model::corner)
+                        }
+                    }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    OutlinedButton(model::findCorners, enabled = enabled) { Text("Find edges") }
-                    OutlinedButton(model::straighten, enabled = enabled) { Text("Straighten") }
-                    OutlinedButton({ model.settings(current.copy(turns = (current.turns + 1) % 4)) }, enabled = enabled) { Text("Rotate 90°") }
-                    OutlinedButton({ model.settings(ScanAdjustments()); adjusted = false }, enabled = enabled) { Text("Reset") }
+                ChoiceRow(enabled, listOf<Pair<String, () -> Unit>>(
+                    "Find edges" to { model.findCorners() },
+                    "Straighten" to { model.straighten() },
+                    "Rotate" to { model.settings(current.copy(turns = (current.turns + 1) % 4)) },
+                    "Reset" to { model.settings(ScanAdjustments()); adjusted = false },
+                ))
+                if (!current.quad.valid) ToolMessage("The outline crosses itself or is too narrow. Move the corners apart.", error = true)
+                SliderRow("Tilt", current.angle.toFloat(), -12f..12f, "${current.angle}°", enabled) {
+                    model.settings(current.copy(angle = (it * 2).roundToInt() / 2.0))
                 }
-                var manual by remember(state.page) { mutableStateOf(false) }
-                TextButton({ manual = !manual }, enabled = enabled) { Text(if (manual) "Hide corner values" else "Enter corner values") }
-                if (manual) {
+                SliderRow("Cleanup", current.strength.toFloat(), 0f..100f, "${current.strength}%", enabled) {
+                    model.settings(current.copy(strength = it.roundToInt()))
+                }
+                Disclosure("Fine-tune corners") {
                     val labels = listOf("Top left", "Top right", "Bottom right", "Bottom left")
                     current.quad.corners.forEachIndexed { index, point ->
-                        Text(labels[index], style = MaterialTheme.typography.labelLarge)
-                        Text("Horizontal ${(point.x * 100).roundToInt()}%")
-                        Slider(point.x.toFloat(), { model.corner(index, point.copy(x = it.toDouble())) }, enabled = enabled)
-                        Text("Vertical ${(point.y * 100).roundToInt()}%")
-                        Slider(point.y.toFloat(), { model.corner(index, point.copy(y = it.toDouble())) }, enabled = enabled)
+                        SliderRow("${labels[index]} · across", point.x.toFloat(), 0f..1f, "${(point.x * 100).roundToInt()}%", enabled) {
+                            model.corner(index, point.copy(x = it.toDouble()))
+                        }
+                        SliderRow("${labels[index]} · down", point.y.toFloat(), 0f..1f, "${(point.y * 100).roundToInt()}%", enabled) {
+                            model.corner(index, point.copy(y = it.toDouble()))
+                        }
                     }
                 }
-                Text("Tilt correction ${current.angle}°")
-                Slider(current.angle.toFloat(), { model.settings(current.copy(angle = (it * 2).roundToInt() / 2.0)) },
-                    valueRange = -12f..12f, enabled = enabled)
-                Text("Cleanup strength ${current.strength}%")
-                Slider(current.strength.toFloat(), { model.settings(current.copy(strength = it.roundToInt())) }, valueRange = 0f..100f, enabled = enabled)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ adjusted = true; model.preview() }, enabled = enabled && current.quad.valid) { Text("Preview cleanup") }
-                    if (corrected != null) OutlinedButton({ adjusted = false }, enabled = enabled) { Text("Show original") }
-                }
-                if (!current.quad.valid) ToolMessage("The outline crosses itself or is too narrow. Move the corners apart.", error = true)
             }
         }
-        if (state.input != null) {
+        if (input != null) {
             RetroPanel {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ScanOutput.entries.forEach { mode ->
-                        FilterChip(state.mode == mode, { model.config(state.copy(mode = mode)) }, enabled = enabled, label = { Text(mode.label) })
-                    }
+                Text("Output", style = MaterialTheme.typography.titleSmall)
+                ChoiceChips(ScanOutput.entries, state.mode, { it.label }, enabled) { model.config(state.copy(mode = it)) }
+                if (state.mode != ScanOutput.Clean && web) {
+                    ChoiceChips(ScanLanguage.entries, state.language, { it.label }, enabled) { model.config(state.copy(language = it)) }
                 }
                 OutlinedTextField(state.selection, { model.config(state.copy(selection = it.take(100))) },
-                    label = { Text("Pages, blank for all (up to $SCAN_PAGE_LIMIT)") }, placeholder = { Text("1,3-5") },
+                    modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                    label = { Text("Pages (blank for all, up to $SCAN_PAGE_LIMIT)") }, placeholder = { Text("1, 3-5") },
                     enabled = enabled, singleLine = true)
-                if (state.mode != ScanOutput.Clean) {
-                    if (web) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ScanLanguage.entries.forEach { language ->
-                            FilterChip(state.language == language, { model.config(state.copy(language = language)) }, enabled = enabled,
-                                label = { Text(language.label) })
-                        }
-                    } else Text("Language detection is automatic for supported Latin-script text.")
-                    Text("OCR works best on clear printed text. Check names, numbers, and accents.")
-                }
-                if (state.mode == ScanOutput.Searchable) {
-                    Text("Searchable PDF adds an invisible text layer to original scans. Existing PDF pages with text are kept as they are. Cleanup settings are used for cleaned PDF and text exports.")
-                }
-                Button(model::create, enabled = enabled) {
-                    Text(if (state.mode in setOf(ScanOutput.Text, ScanOutput.Markdown)) "Recognize text" else "Prepare PDF")
-                }
             }
         }
-        state.busy?.let { JobProgress(it, model::cancel.takeIf { state.busy != "Saving export" }) }
         state.error?.let { ToolMessage(it, error = true) }
         state.notice?.let { ToolMessage(it, error = false) }
         state.recognized?.let { text ->
-            RetroPanel {
-                OutlinedTextField(text, model::editText, label = { Text("Review recognized text") },
-                    minLines = 4, maxLines = 12, modifier = Modifier.fillMaxWidth(), enabled = enabled)
-                Button(model::confirmText, enabled = enabled && text.isNotBlank()) { Text("Prepare reviewed text") }
-            }
+            OutlinedTextField(text, model::editText, label = { Text("Check the recognized text") },
+                minLines = 4, maxLines = 14, modifier = Modifier.fillMaxWidth().revealOnAppear(state.page),
+                enabled = enabled, shape = MaterialTheme.shapes.medium)
         }
         state.result?.let { result ->
-            RetroPanel {
-                Text(result.sample)
-                if (result.mode.extension == "pdf") PdfResultActions(listOf(result.name), enabled, { _, n -> preview(n) }, { _, n -> use(n) })
-                else Text(result.name)
-                Button({ save(result) }, enabled = enabled) { Text(if (web) "Download" else "Save") }
-                if (state.saved) {
-                    ToolMessage(if (web) "Download started." else "Saved successfully.")
-                    CompletedExportHome()
+            Column(Modifier.revealOnAppear(result.name), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (result.mode.extension == "pdf") {
+                    PdfResultActions(listOf(result.name), enabled, { _, n -> preview(n) }, { _, n -> use(n) })
+                } else {
+                    RetroPanel {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SuccessBadge(32.dp)
+                            Text(result.name, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Text(result.sample, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 8)
+                    }
                 }
+                if (state.saved) ToolMessage(if (web) "Download started." else "Saved successfully.")
             }
+        }
+    }
+}
+
+/** A row of quiet secondary actions. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceRow(enabled: Boolean, actions: List<Pair<String, () -> Unit>>) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        actions.forEach { (label, action) ->
+            FilledTonalButton(action, enabled = enabled) { Text(label) }
         }
     }
 }
@@ -357,7 +383,7 @@ private fun ScanGuides(
     val latest by rememberUpdatedState(quad)
     val move by rememberUpdatedState(onCorner)
     val aspect = bitmap.width.toFloat() / bitmap.height
-    val border = MaterialTheme.colorScheme.primary
+    val border = MaterialTheme.colorScheme.secondary
     Box(Modifier.widthIn(max = minOf(520f, 360f * aspect).dp).fillMaxWidth().aspectRatio(aspect)) {
         Image(bitmap, "Original scan and crop outline", modifier = Modifier.fillMaxSize())
         Canvas(Modifier.fillMaxSize().pointerInput(enabled) {
@@ -381,8 +407,8 @@ private fun ScanGuides(
             val points = quad.corners.map { Offset((it.x * size.width).toFloat(), (it.y * size.height).toFloat()) }
             points.indices.forEach { index -> drawLine(border, points[index], points[(index + 1) % 4], 3.dp.toPx()) }
             points.forEach { point ->
-                drawCircle(Color.White, 8.dp.toPx(), point)
-                drawCircle(border, 6.dp.toPx(), point)
+                drawCircle(Color.White, 11.dp.toPx(), point)
+                drawCircle(border, 8.dp.toPx(), point)
             }
         }
     }

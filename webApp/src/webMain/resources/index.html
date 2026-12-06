@@ -1,19 +1,196 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Offline PDF Toolkit</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+    <title>PDF Toolkit — Free Offline PDF Editor: Merge, Split, Compress, Convert</title>
+    <meta name="description" content="Free private PDF tools that run on your device: merge, split, compress, convert, rotate, watermark, protect, sign, fill forms, OCR and more. No uploads, works offline on phone and desktop.">
+    <meta name="keywords" content="pdf tools, pdf editor, merge pdf, split pdf, compress pdf, pdf to word, word to pdf, jpg to pdf, pdf to jpg, rotate pdf, watermark pdf, protect pdf, unlock pdf, sign pdf, redact pdf, ocr pdf, fill pdf form, offline pdf, private pdf, free pdf tools, url to pdf">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <link rel="canonical" href="https://dipinpj.github.io/RetroPDF/">
+    <meta name="theme-color" content="#F4F3EF" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0B0B0D" media="(prefers-color-scheme: dark)">
+    <meta name="color-scheme" content="dark light">
+    <meta name="application-name" content="PDF Toolkit">
+    <meta name="apple-mobile-web-app-title" content="PDF Toolkit">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="format-detection" content="telephone=no">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="PDF Toolkit">
+    <meta property="og:title" content="PDF Toolkit — Free Offline PDF Editor: Merge, Split, Compress, Convert">
+    <meta property="og:description" content="Free private PDF tools that run on your device: merge, split, compress, convert, rotate, watermark, protect, sign, fill forms, OCR and more. No uploads, works offline on phone and desktop.">
+    <meta property="og:url" content="https://dipinpj.github.io/RetroPDF/">
+    <meta property="og:image" content="https://dipinpj.github.io/RetroPDF/icon-512.png">
+    <meta property="og:locale" content="en_US">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="PDF Toolkit — Free Offline PDF Editor: Merge, Split, Compress, Convert">
+    <meta name="twitter:description" content="Free private PDF tools that run on your device: merge, split, compress, convert, rotate, watermark, protect, sign, fill forms, OCR and more. No uploads, works offline on phone and desktop.">
+    <meta name="twitter:image" content="https://dipinpj.github.io/RetroPDF/icon-512.png">
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="icon" href="./favicon-48.png" sizes="48x48" type="image/png">
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebApplication",
+   "name": "PDF Toolkit",
+   "url": "https://dipinpj.github.io/RetroPDF/",
+   "description": "Free private PDF tools that run on your device: merge, split, compress, convert, rotate, watermark, protect, sign, fill forms, OCR and more. No uploads, works offline on phone and desktop.",
+   "applicationCategory": "UtilitiesApplication",
+   "operatingSystem": "Any (web browser), Android",
+   "browserRequirements": "Requires a modern browser with WebAssembly",
+   "isAccessibleForFree": true,
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+   },
+   "featureList": [
+    "Merge PDF files",
+    "Split a PDF",
+    "Extract PDF pages",
+    "Organize PDF pages",
+    "Rotate PDF pages",
+    "Crop, resize and lay out PDF pages",
+    "Page numbers, stamps and annotations",
+    "Watermark a PDF",
+    "Fill, create and flatten PDF forms",
+    "Image to PDF",
+    "Scan & OCR",
+    "Convert files to PDF",
+    "Convert PDF to other formats",
+    "Protect a PDF with a password",
+    "Redact and sign a PDF",
+    "Compress a PDF",
+    "Optimize, repair and inspect",
+    "Extract and compare",
+    "Accessibility & publishing",
+    "Open a PDF from a link"
+   ],
+   "image": "https://dipinpj.github.io/RetroPDF/icon-512.png",
+   "@id": "https://dipinpj.github.io/RetroPDF/#app"
+  },
+  {
+   "@type": "WebSite",
+   "name": "PDF Toolkit",
+   "url": "https://dipinpj.github.io/RetroPDF/"
+  },
+  {
+   "@type": "FAQPage",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Are my files uploaded to a server?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. Every tool runs inside your browser or the Android app. Your PDFs never leave your device."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is PDF Toolkit free?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. All tools are free to use with no sign-up and no watermark on your files."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does it work offline?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. After the first visit the web app is cached, so it keeps working without an internet connection."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Which browsers are supported?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Recent versions of Chrome, Edge, Firefox, Safari, Samsung Internet, Opera and DuckDuckGo on desktop and mobile."
+     }
+    }
+   ]
+  }
+ ]
+}
+    </script>
+    <script>
+        // Paint the saved theme before Compose loads so there is no flash.
+        try {
+            const saved = localStorage.getItem("pdf-toolkit-appearance");
+            const dark = saved === "Dark" || (saved !== "Light" && matchMedia("(prefers-color-scheme: dark)").matches);
+            document.documentElement.dataset.toolkitTheme = dark ? "dark" : "light";
+        } catch (_) {}
+    </script>
+    <link rel="modulepreload" href="./pdf-engine/browser-workflow.mjs">
     <link type="text/css" rel="stylesheet" href="styles.css">
 </head>
 <body>
     <div id="toolkit-viewport"></div>
-    <div class="boot" role="status">
+    <div class="boot" role="status" aria-live="polite">
         <span class="boot-paper" aria-hidden="true"></span>
         <strong>PDF Toolkit</strong>
-        <span>Loading…</span>
+        <span id="boot-message">Loading…</span>
     </div>
+    <!-- Crawlable summary for search engines and for browsers without JavaScript. -->
+    <div class="seo" id="seo">
+        <h1>PDF Toolkit — free offline PDF tools</h1>
+        <p>Free private PDF tools that run on your device: merge, split, compress, convert, rotate, watermark, protect, sign, fill forms, OCR and more. No uploads, works offline on phone and desktop.</p>
+        <h2>All PDF tools</h2>
+        <ul>
+            <li><a href="./tools/merge-pdf.html"><strong>Merge PDF files</strong><span>Combine multiple PDF files into one document in the order you want.</span></a></li>
+            <li><a href="./tools/split-pdf.html"><strong>Split a PDF</strong><span>Split a PDF into single pages, every N pages, or custom page ranges.</span></a></li>
+            <li><a href="./tools/extract-pdf-pages.html"><strong>Extract PDF pages</strong><span>Pick the pages you need from a PDF and save them as a new file.</span></a></li>
+            <li><a href="./tools/organize-pdf-pages.html"><strong>Organize PDF pages</strong><span>Reorder, delete, duplicate, rotate and insert pages in a PDF with drag and drop.</span></a></li>
+            <li><a href="./tools/rotate-pdf.html"><strong>Rotate PDF pages</strong><span>Rotate all pages or only selected pages of a PDF by 90 or 180 degrees and save the fixed file..</span></a></li>
+            <li><a href="./tools/pdf-page-layout.html"><strong>Crop, resize and lay out PDF pages</strong><span>Crop PDF pages, trim white borders, resize paper, add margins, print several pages per sheet, split spreads and make booklets..</span></a></li>
+            <li><a href="./tools/add-page-numbers-pdf.html"><strong>Page numbers, stamps and annotations</strong><span>Add page numbers, Bates numbering, headers and footers, dates, barcodes, image stamps, highlights and comments to a PDF..</span></a></li>
+            <li><a href="./tools/watermark-pdf.html"><strong>Watermark a PDF</strong><span>Add a text watermark across PDF pages with your own size, angle, opacity and position.</span></a></li>
+            <li><a href="./tools/fill-pdf-forms.html"><strong>Fill, create and flatten PDF forms</strong><span>Fill in PDF form fields, create new text, checkbox, choice and signature fields, or flatten a form so it can&#x27;t be edited..</span></a></li>
+            <li><a href="./tools/image-to-pdf.html"><strong>Image to PDF</strong><span>Turn JPG, PNG and other photos into a single PDF.</span></a></li>
+            <li><a href="./tools/scan-to-pdf-ocr.html"><strong>Scan &amp; OCR</strong><span>Clean up scanned pages and recognise text with OCR so your PDF becomes searchable and selectable..</span></a></li>
+            <li><a href="./tools/convert-to-pdf.html"><strong>Convert files to PDF</strong><span>Convert Word, Excel, PowerPoint, text, HTML and ebook files to PDF without uploading them anywhere..</span></a></li>
+            <li><a href="./tools/pdf-to-word.html"><strong>Convert PDF to other formats</strong><span>Convert PDF to Word, images (JPG/PNG), PowerPoint slides, Excel tables or text — on your own device..</span></a></li>
+            <li><a href="./tools/protect-pdf.html"><strong>Protect a PDF with a password</strong><span>Encrypt a PDF with a password, set print and copy permissions, or remove a password you know..</span></a></li>
+            <li><a href="./tools/redact-sign-pdf.html"><strong>Redact and sign a PDF</strong><span>Permanently black out sensitive areas, sanitize hidden data, add a visible signature or verify digital signatures..</span></a></li>
+            <li><a href="./tools/compress-pdf.html"><strong>Compress a PDF</strong><span>Make a PDF smaller for email and uploads.</span></a></li>
+            <li><a href="./tools/optimize-repair-pdf.html"><strong>Optimize, repair and inspect</strong><span>Repair damaged PDFs, remove unused objects and metadata, downsample images, convert to grayscale or enable fast web view..</span></a></li>
+            <li><a href="./tools/extract-images-from-pdf.html"><strong>Extract and compare</strong><span>Pull out images, text and attachments from a PDF, or compare two versions to see what changed..</span></a></li>
+            <li><a href="./tools/pdf-accessibility-pdfa.html"><strong>Accessibility &amp; publishing</strong><span>Check and improve PDF accessibility, set the document language and title, and prepare PDF/A and print-ready files..</span></a></li>
+            <li><a href="./tools/url-to-pdf.html"><strong>Open a PDF from a link</strong><span>Paste a direct HTTPS link to a PDF and open it in the toolkit to merge, split, compress or edit it..</span></a></li>
+        </ul>
+        <h2>Questions</h2>
+        <details><summary>Are my files uploaded to a server?</summary><p>No. Every tool runs inside your browser or the Android app. Your PDFs never leave your device.</p></details>
+            <details><summary>Is PDF Toolkit free?</summary><p>Yes. All tools are free to use with no sign-up and no watermark on your files.</p></details>
+            <details><summary>Does it work offline?</summary><p>Yes. After the first visit the web app is cached, so it keeps working without an internet connection.</p></details>
+            <details><summary>Which browsers are supported?</summary><p>Recent versions of Chrome, Edge, Firefox, Safari, Samsung Internet, Opera and DuckDuckGo on desktop and mobile.</p></details>
+    </div>
+    <noscript><style>.boot{display:none} .seo{position:static;width:auto;height:auto;clip:auto;padding:24px;overflow:visible}</style></noscript>
     <script>
+        // WasmGC support check (Chrome/Edge 119+, Firefox 120+, Safari 18.2+, DuckDuckGo on those engines).
+        const wasmGc = (() => {
+            try {
+                return typeof WebAssembly === "object" && WebAssembly.validate(new Uint8Array([
+                    0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 120, 0]));
+            } catch (_) { return false; }
+        })();
+        const unsupported = () => {
+            const message = document.getElementById("boot-message");
+            if (message && !document.getElementById("toolkit-viewport").childElementCount) {
+                message.innerHTML = 'This browser is too old to run the PDF tools. Please update Chrome, Edge, Firefox, Safari (18.2+) or DuckDuckGo, or <a href="https://play.google.com/store/search?q=PDF%20Toolkit&c=apps">get the Android app</a>.';
+                document.querySelector(".boot").classList.add("boot-error");
+            }
+        };
+        if (!wasmGc) unsupported();
+        window.addEventListener("error", event => { if (/wasm|WebAssembly/i.test(String(event.message))) unsupported(); });
+        window.addEventListener("unhandledrejection", event => { if (/wasm|WebAssembly|CompileError|LinkError/i.test(String(event.reason))) unsupported(); });
+
         globalThis.pdfToolkitReady = import("./pdf-engine/browser-workflow.mjs");
         globalThis.pdfToolkitImages = import("./pdf-engine/image-pdf-workflow.mjs");
         globalThis.pdfToolkitConversion = import("./pdf-engine/conversion-workflow.mjs");
@@ -27,6 +204,8 @@
                     .catch(() => { /* Development builds may omit the offline manifest. */ });
             });
         }
+        // iOS Safari: stop the page itself from rubber-banding or zooming on double tap.
+        document.addEventListener("gesturestart", event => event.preventDefault(), { passive: false });
     </script>
     <script type="application/javascript" src="webApp.js"></script>
 </body>

@@ -38,21 +38,15 @@ internal fun ContentControls(options: StampOptions, count: Int, enabled: Boolean
         else -> emptyList()
     }
     val selected = choices.getOrNull(item)
-    OutlinedButton({ expanded = !expanded }, enabled = enabled) { Text(kind.label + if (expanded) " ▴" else " ▾") }
-    if (expanded) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ContentKind.entries.forEach { candidate ->
-            FilterChip(candidate == kind, {
-                kind = candidate; expanded = false; item = -1; editing = -1; text = ""
-            }, enabled = enabled, label = { Text(candidate.label) })
-        }
-    }
+    OptionPicker("Edit", ContentKind.entries, kind, { it.label }, { candidate ->
+        kind = candidate; expanded = false; item = -1; editing = -1; text = ""
+    }, enabled = enabled)
     if (kind == ContentKind.ExistingContent) {
-        Text("Only isolated, uncompressed text and image blocks are listed. This protects shared resources and complex drawing operations.")
         if (selected != null) {
             ContentField(moveX, "Move X (PDF points)", enabled, 12) { moveX = it }
             ContentField(moveY, "Move Y (PDF points)", enabled, 12) { moveY = it }
             if (selected.value == "image") {
-                FilterChip(replaceImage, { replaceImage = !replaceImage }, enabled = enabled, label = { Text("Replace image") })
+                ToggleTile("Replace image", replaceImage, { replaceImage = it }, enabled = enabled)
                 if (replaceImage) {
                     OutlinedButton(pickImage, enabled = enabled && options.edits.none(ContentEdit::usesImage)) {
                         Text(if (imageName == null) "Choose PNG or JPEG" else "Change selected image")
@@ -62,11 +56,8 @@ internal fun ContentControls(options: StampOptions, count: Int, enabled: Boolean
             }
             if (selected.value == "text") {
                 ContentField(text, "Replacement text (optional)", enabled, 120) { text = it }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("keep" to "Keep color", "black" to "Black", "blue" to "Blue").forEach { (value, label) ->
-                        FilterChip(blockColor == value, { blockColor = value }, enabled = enabled, label = { Text(label) })
-                    }
-                }
+                val tones = listOf("keep", "black", "blue")
+                PillGroup(listOf("Keep color", "Black", "Blue"), tones.indexOf(blockColor), { blockColor = tones[it] }, enabled)
             }
         }
     }
@@ -89,29 +80,20 @@ internal fun ContentControls(options: StampOptions, count: Int, enabled: Boolean
         ContentKind.AddText -> {
             ContentField(text, "Text", enabled, 120) { text = it }
             ContentField(size, "Text size (pt)", enabled, 3) { size = it }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Gold", "Red", "Blue", "Green").forEachIndexed { index, label ->
-                    FilterChip(color == index, { color = index }, enabled = enabled, label = { Text(label) })
-                }
-            }
+            ColorPills(color, { color = it }, enabled)
         }
         ContentKind.AddImage -> {
             OutlinedButton(pickImage, enabled = enabled && options.edits.none(ContentEdit::usesImage)) {
                 Text(if (imageName == null) "Choose PNG or JPEG" else "Replace image")
             }
             imageName?.let { Text(it) }
-            Text("Image placement preserves the original aspect ratio. Remove queued image edits to choose a different image.")
         }
         ContentKind.AddLink, ContentKind.EditLink ->
             ContentField(text, "Destination (URL, #page, or @name)", enabled, 2048) { text = it }
         ContentKind.RenameBookmark -> ContentField(text, "Bookmark title", enabled, 160) { text = it }
         ContentKind.MoveBookmark -> {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("up", "down").forEach { value ->
-                    FilterChip(move == value, { move = value }, enabled = enabled, label = { Text("Move $value") })
-                }
-            }
-            Text("Moves one position within the same parent. The destination and nested entries stay with the bookmark.")
+            val moves = listOf("up", "down")
+            PillGroup(listOf("Move up", "Move down"), moves.indexOf(move), { move = moves[it] }, enabled)
         }
         ContentKind.Metadata -> if (inventory != null) {
             listOf("Title", "Author", "Subject", "Keywords", "Document language (e.g. en-IN)").forEachIndexed { index, label ->
@@ -120,17 +102,12 @@ internal fun ContentControls(options: StampOptions, count: Int, enabled: Boolean
                 }
             }
             if (!publishingLanguageAllowed(metadata[4])) Text("Use a language tag such as en-IN, ml, or zh-Hant.")
-            Text("Publishing review still requires checking tags, reading order, alternative text, fonts and color profiles.")
-            Text("Blank fields are cleared. Info and supported XMP packets are updated together.")
             if (inventory.xmp) Text("This PDF has XMP. Packets from other producers may require removal through Optimize & inspect before these fields can be edited.")
         }
         ContentKind.Layer -> {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("on", "off").forEach { value ->
-                    FilterChip(layer == value, { layer = value }, enabled = enabled, label = { Text(if (value == "on") "Show" else "Hide") })
-                }
-            }
-            Text("Changes default visibility. Hidden content stays in the file and can be shown again.")
+            val states = listOf("on", "off")
+            PillGroup(listOf("Show", "Hide"), states.indexOf(layer), { layer = states[it] }, enabled)
+            Hint("Changes default visibility. Hidden content stays in the file and can be shown again.")
         }
         else -> Unit
     }
@@ -141,7 +118,6 @@ internal fun ContentControls(options: StampOptions, count: Int, enabled: Boolean
             { live = it }, enabled) { area ->
             coords = area.flatMap { listOf((it.x * 100).toString(), (it.y * 100).toString()) }
         }
-        Text("Drag on the page or enter coordinates, then queue the edit.")
         TextButton({ showCoordinates = !showCoordinates }, enabled = enabled) {
             Text(if (showCoordinates) "Hide coordinates" else "Enter coordinates")
         }
@@ -212,22 +188,16 @@ internal fun ContentControls(options: StampOptions, count: Int, enabled: Boolean
             }
         }
     }
-    Text("Edits are staged in a new copy. Rewriting can invalidate digital signatures.")
+    Hint("Edits are staged in a new copy. Rewriting can invalidate digital signatures.")
 }
 
 @Composable
 private fun ContentItemPicker(choices: List<ContentItem>, selected: Int, enabled: Boolean, select: (Int) -> Unit) {
-    var page by remember(choices) { mutableIntStateOf(0) }
-    choices.drop(page * 8).take(8).forEachIndexed { offset, item ->
-        val index = page * 8 + offset
-        FilterChip(selected == index, { select(index) }, enabled = enabled, label = {
-            Text("${"  ".repeat(item.depth.coerceAtMost(12))}${item.label}")
-        })
-    }
-    if (choices.size > 8) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton({ page-- }, enabled = enabled && page > 0) { Text("Previous entries") }
-        TextButton({ page++ }, enabled = enabled && (page + 1) * 8 < choices.size) { Text("Next entries") }
-    }
+    OptionPicker(
+        "Entry", choices.indices.toList(), selected.takeIf { it in choices.indices },
+        { index -> "${"  ".repeat(choices[index].depth.coerceAtMost(12))}${choices[index].label}" },
+        select, enabled = enabled, placeholder = "Choose an entry (${choices.size})",
+    )
 }
 
 @Composable

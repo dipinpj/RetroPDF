@@ -18,6 +18,10 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.koinConfiguration
 import org.koin.dsl.module
 
+/** The "?tool=merge" deep link used by search landing pages, or null. */
+@JsFun("() => { try { const v = new URLSearchParams(location.search).get('tool'); return v ? v.slice(0, 40) : null } catch (e) { return null } }")
+private external fun deepLinkTool(): String?
+
 @JsFun("(mode, opened, fail, cancel) => globalThis.pdfToolkitReady.then(m => m.pickPdf(mode, opened, fail, cancel)).catch(() => fail('processing-failed'))")
 private external fun pickPdf(mode: String, opened: (String, Int, String) -> Unit, fail: (String) -> Unit, canceled: () -> Unit)
 
@@ -133,7 +137,9 @@ fun BrowserSplitWorkflow() {
             linkImport = { done ->
                 LinkImportScreen(workspace::loadUrl, workspace.picking, workspace.error, workspace.selected?.id, done)
             },
-            introSeen = remember { introSeen() },
+            homeFileOpen = workspace.selected != null,
+            initialDestination = remember { deepLinkTool() },
+            introSeen = remember { introSeen() || deepLinkTool() != null },
             initialAppearance = remember { storedAppearance() },
             appearanceChanged = ::storeAppearance,
             completeIntro = ::markIntroSeen,
@@ -198,6 +204,7 @@ private fun BrowserHomePdf(workspace: BrowserWorkspace) {
             locked = workspace.locked,
             change = workspace::pick,
             remove = workspace::clear,
+            pages = selected.pages,
         )
     }
     BrowserWorkspaceError(workspace)
@@ -229,7 +236,7 @@ internal class BrowserWorkspace {
     fun pick() {
         if (picking) return
         picking = true
-        pickPdf("home", { name, count, _ -> accept(name, count == 0) }, ::fail, { picking = false })
+        pickPdf("home", { name, count, _ -> accept(name, count == 0, count.takeIf { it > 0 }) }, ::fail, { picking = false })
     }
 
     fun loadUrl(link: String) {
@@ -242,10 +249,10 @@ internal class BrowserWorkspace {
         })
     }
 
-    fun accept(name: String, encrypted: Boolean = false) {
+    fun accept(name: String, encrypted: Boolean = false, pages: Int? = null) {
         locked = encrypted
         picking = false
-        selected = WorkspacePdf(++sequence, name, "workspace")
+        selected = WorkspacePdf(++sequence, name, "workspace", pages = pages)
         error = null
     }
 

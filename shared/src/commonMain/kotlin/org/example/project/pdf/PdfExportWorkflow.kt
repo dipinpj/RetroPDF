@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
@@ -130,81 +131,89 @@ internal fun PdfExportScreen(
     val state by model.state.collectAsState()
     val enabled = state.busy == null
     val options = state.options
-    ToolkitWorkspace {
-        ToolHeading("Convert from PDF", "Export pages, selectable text, or a table on this device.")
+    val goHome = LocalCompletedExportHome.current
+    val reviewing = state.table.isNotEmpty() && state.result == null
+    ToolkitWorkspace(bottomBar = {
+        val result = state.result
+        when {
+            result != null && state.saved -> ToolActionBar(
+                if (goHome != null) "Done" else "Saved", { goHome?.invoke() }, goHome != null, icon = ToolkitIcons.Check,
+            )
+            result != null -> ToolActionBar(if (web) "Download" else "Save", { save(result) }, enabled, busy = state.busy)
+            reviewing -> ToolActionBar("Use this table", model::confirmTable, enabled, busy = state.busy)
+            else -> ToolActionBar(
+                if (options.format.table) "Find table" else "Convert to ${options.format.label}",
+                model::create, enabled && state.source != null, busy = state.busy,
+                onCancel = model::cancel.takeIf { state.busy != "Saving export" },
+            )
+        }
+    }) {
+        ToolHeading("Convert from PDF", "")
+        val source = state.source
+        if (source == null) ChooseFileCard("Choose a PDF to convert", "Choose PDF", choose, enabled)
+        else PdfFileCard(source.name, "${source.count} pages", sourcePreview(source), enabled, change = choose)
         RetroPanel {
-            OutlinedButton(choose, enabled = enabled) { Text(if (state.source == null) "Choose PDF" else "Change PDF") }
-            state.source?.let { source ->
-                PdfFileCard(source.name, "${source.count} pages", sourcePreview(source), enabled)
+            Text("Convert to", style = MaterialTheme.typography.titleSmall)
+            ChoiceChips(PdfExportFormat.entries.filter { webp || it != PdfExportFormat.Webp }, options.format, { it.label }, enabled) {
+                model.edit(options.copy(format = it, visual = it == PdfExportFormat.Slides))
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PdfExportFormat.entries.filter { webp || it != PdfExportFormat.Webp }.forEach { format ->
-                    FilterChip(options.format == format, {
-                        model.edit(options.copy(format = format, visual = format == PdfExportFormat.Slides))
-                    }, enabled = enabled, label = { Text(format.label) })
+            if (options.format in setOf(PdfExportFormat.Markdown, PdfExportFormat.Html, PdfExportFormat.Word, PdfExportFormat.Slides)) {
+                SegmentedControl(listOf("Editable text", "Page images"), if (options.visual) 1 else 0,
+                    { model.edit(options.copy(visual = it == 1)) }, enabled)
+            }
+            if (options.raster) {
+                val resolutions = listOf(96, 144, 216, 288)
+                SegmentedControl(resolutions.map { "$it dpi" }, resolutions.indexOf(options.dpi).coerceAtLeast(0),
+                    { model.edit(options.copy(dpi = resolutions[it])) }, enabled)
+            }
+            if (options.format in setOf(PdfExportFormat.Jpg, PdfExportFormat.Webp)) {
+                SliderRow("Image quality", options.quality.toFloat(), 30f..100f, "${options.quality}%", enabled) {
+                    model.edit(options.copy(quality = it.toInt()))
                 }
             }
             OutlinedTextField(options.pages, { model.edit(options.copy(pages = it.take(130))) },
-                label = { Text(if (options.format.table) "Table page number" else "Pages, blank for all (up to 30)") },
-                placeholder = { Text(if (options.format.table) "1" else "1,3-5") }, enabled = enabled, singleLine = true)
-            if (options.format in setOf(PdfExportFormat.Markdown, PdfExportFormat.Html, PdfExportFormat.Word, PdfExportFormat.Slides)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(!options.visual, { model.edit(options.copy(visual = false)) }, enabled = enabled, label = { Text("Selectable text") })
-                    FilterChip(options.visual, { model.edit(options.copy(visual = true)) }, enabled = enabled, label = { Text("Page images") })
-                }
-            }
-            if (options.raster) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(96, 144, 216, 288).forEach { dpi ->
-                        FilterChip(options.dpi == dpi, { model.edit(options.copy(dpi = dpi)) },
-                            enabled = enabled, label = { Text("$dpi DPI") })
-                    }
-                }
-            }
-            if (options.format in setOf(PdfExportFormat.Jpg, PdfExportFormat.Webp)) {
-                Text("Image quality ${options.quality}%")
-                Slider(options.quality.toFloat(), { model.edit(options.copy(quality = it.toInt())) }, valueRange = 30f..100f, enabled = enabled)
-            }
-            when {
-                options.format.table -> OutlinedTextField(options.region, { model.edit(options.copy(region = it.take(55))) },
-                    label = { Text("Region % — left, top, right, bottom") },
-                    supportingText = { Text("Use the PDF preview to estimate the region. Merged and multiline cells may need corrections.") },
-                    enabled = enabled, singleLine = true)
-                options.format == PdfExportFormat.Slides -> Text(if (options.raster) "Each page becomes an image on a widescreen slide." else "Each page becomes a slide with editable, reflowed text.")
-                options.format == PdfExportFormat.Tiff -> Text("TIFF uses uncompressed RGB. Multiple pages are saved as a ZIP of individual TIFF files.")
-                options.raster && !options.format.imageFile -> Text("Page images preserve the appearance and remain images.")
-                !options.raster -> Text("Text order can differ in columns and forms. Scans need OCR.")
-            }
-            Button(model::create, enabled = enabled && state.source != null) {
-                Text(if (options.format.table) "Find table" else "Prepare export")
+                modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                label = { Text(if (options.format.table) "Page with the table" else "Pages (blank for all, up to 30)") },
+                placeholder = { Text(if (options.format.table) "1" else "1, 3-5") }, enabled = enabled, singleLine = true)
+            if (options.format.table) {
+                OutlinedTextField(options.region, { model.edit(options.copy(region = it.take(55))) },
+                    modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                    label = { Text("Table area % (left, top, right, bottom)") }, enabled = enabled, singleLine = true)
             }
         }
-        state.busy?.let { JobProgress(it, model::cancel.takeIf { state.busy != "Saving export" }) }
         state.error?.let { ToolMessage(it, error = true) }
         state.preview?.let { ToolMessage(it, error = false) }
-        if (state.table.isNotEmpty()) {
+        if (reviewing) {
             RetroPanel {
                 var row by remember(state.table.size) { mutableIntStateOf(0) }
-                FlowRow {
-                    TextButton({ row-- }, enabled = row > 0) { Text("Previous row") }
-                    TextButton({ row++ }, enabled = row < state.table.lastIndex) { Text("Next row") }
-                }
                 val current = row.coerceAtMost(state.table.lastIndex)
-                Text("Row ${current + 1} of ${state.table.size}")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Row ${current + 1} of ${state.table.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    RoundIconButton(ToolkitIcons.Back, "Previous row", { if (current > 0) row = current - 1 })
+                    Spacer(Modifier.width(8.dp))
+                    RoundIconButton(ToolkitIcons.ChevronRight, "Next row", { if (current < state.table.lastIndex) row = current + 1 })
+                }
                 state.table[current].forEachIndexed { index, cell ->
                     OutlinedTextField(cell, { model.updateCell(current, index, it) }, enabled = enabled,
+                        shape = MaterialTheme.shapes.medium,
                         label = { Text("Column ${index + 1}") }, modifier = Modifier.fillMaxWidth())
                 }
-                Button(model::confirmTable, enabled = enabled) { Text("Prepare reviewed table") }
             }
         }
         state.result?.let { output ->
             RetroPanel {
-                Text(output.name, style = MaterialTheme.typography.titleMedium)
-                output.previewImage?.let { Image(it, "First exported page", modifier = Modifier.heightIn(max = 280.dp).fillMaxWidth()) }
-                Text(output.previewText)
-                Button({ save(output) }, enabled = enabled) { Text(if (web) "Download export" else "Save export") }
-                if (state.saved) { ToolMessage(if (web) "Download started." else "Saved successfully."); CompletedExportHome() }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SuccessBadge(32.dp)
+                    Text(output.name, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                }
+                output.previewImage?.let {
+                    Image(it, "First exported page", Modifier.heightIn(max = 300.dp).fillMaxWidth())
+                }
+                if (output.previewText.isNotBlank()) {
+                    Text(output.previewText, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 8)
+                }
+                if (state.saved) ToolMessage(if (web) "Download started." else "Saved successfully.")
             }
         }
     }

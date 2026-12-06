@@ -15,21 +15,14 @@ internal fun SecurityControls(
     pickImage: () -> Unit, pickCertificate: () -> Unit, preview: (OrganizedPage) -> PdfFilePreview?,
     update: (SecurityOptions) -> Unit, command: (SplitSelection) -> Unit, apply: () -> Unit,
 ) {
-    var picker by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val action = options.action
-    OutlinedButton({ picker = !picker }, enabled = enabled) { Text(action.label + if (picker) " ▴" else " ▾") }
-    if (picker) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SecurityAction.entries.forEach { next ->
-            FilterChip(next == action, {
-                picker = false
-                if (next != action) update(options.copy(action = next, areas = emptyList(), image = false))
-            }, enabled = enabled, label = { Text(next.label) })
-        }
-    }
+    OptionPicker("Action", SecurityAction.entries, action, { it.label }, { next ->
+        update(options.copy(action = next, areas = emptyList(), image = false))
+    }, enabled = enabled)
     if (action == SecurityAction.Sign) {
         if (web) {
-            Text("Signing with a certificate is available in the Android app.")
+            Hint("Signing with a certificate is available in the Android app.")
         } else {
             var password by remember { mutableStateOf("") }
             Button(pickCertificate, enabled = enabled) { Text(if (certificate == null) "Choose PKCS#12 file" else "Replace certificate") }
@@ -38,7 +31,7 @@ internal fun SecurityControls(
                 label = { Text("Certificate password") }, enabled = enabled, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
-            Text("Use a PKCS#12 file containing one private key and its certificate. The key stays on this device.")
+            Hint("Use a PKCS#12 file containing one private key and its certificate. The key stays on this device.")
             Button({ confirm = true }, enabled = enabled && certificate != null) { Text("Review digital signing") }
             if (confirm) SecurityConfirm("Sign this PDF?",
                 "Use the selected certificate and private key to sign a copy of this document.",
@@ -52,7 +45,6 @@ internal fun SecurityControls(
         return
     }
     if (action == SecurityAction.Verify) {
-        Text("Check signed bytes, certificate trust, and timestamp separately. Verification runs offline.")
         Button(apply, enabled = enabled) { Text("Verify signatures") }
         return
     }
@@ -71,7 +63,7 @@ internal fun SecurityControls(
                 OutlinedButton(pickImage, enabled = enabled) { Text(if (imageName == null) "Choose signature image" else "Replace signature image") }
                 imageName?.let { Text(it) }
             }
-            Text("This adds a visible mark. Certificate signing is a separate action.")
+            Hint("This adds a visible mark. Certificate signing is a separate action.")
         } else Text("Drag boxes over sensitive content. The new PDF uses page images. Searchable text, links, forms, and original hidden data are discarded.")
         SecurityAreaEditor(options, pages, enabled, preview, update)
     }
@@ -146,10 +138,7 @@ private fun SecurityAreaEditor(options: SecurityOptions, count: Int, enabled: Bo
 
 @Composable
 private fun SecurityCheck(label: String, checked: Boolean, enabled: Boolean, update: (Boolean) -> Unit) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Checkbox(checked, update, enabled = enabled)
-        Text(label)
-    }
+    ToggleTile(label, checked, update, enabled = enabled)
 }
 
 @Composable

@@ -73,6 +73,12 @@ fun AndroidSplitWorkflow(
             linkImport = { done ->
                 LinkImportScreen(workspace::loadUrl, workspace.copying, workspace.error, workspace.selected?.id, done)
             },
+            homeFileOpen = workspace.selected != null,
+            recents = workspace.recents,
+            openRecent = workspace::openRecent,
+            recentPreview = { entry ->
+                androidFilePreview(appContext, entry.key, entry.name, key = "recent-${entry.key}") { _, _ -> }
+            },
             introSeen = introSeen,
             initialAppearance = remember(onboarding) { onboarding.getString("appearance", "System") ?: "System" },
             appearanceChanged = { appearance, dark ->
@@ -124,8 +130,9 @@ private fun AndroidHomePdf(workspace: AndroidPdfWorkspace) {
         HomePdfPicker(pick, workspace::loadUrl, workspace.copying)
     } else {
         PdfFileCard(selected.name, "Tap to preview",
-            androidFilePreview(context, selected.handle, selected.name, selected.id) { _, _ -> open = selected },
-            change = pick, remove = workspace::clear)
+            androidFilePreview(context, selected.handle, selected.name, selected.id, maxEdge = 480) { _, _ -> open = selected },
+            locked = workspace.locked, change = pick, remove = workspace::clear,
+            pages = selected.pages, bytes = selected.bytes)
     }
     open?.let { file -> AndroidPdfPreview(file.handle, file.name) { open = null } }
 
@@ -531,6 +538,11 @@ private class AndroidSplitViewModel(
             } catch (_: IOException) {
                 state.value = state.value.copy(error = failure)
             } catch (_: SecurityException) {
+                state.value = state.value.copy(error = failure)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Malformed PDFs can make the engine throw runtime exceptions; never crash the app.
                 state.value = state.value.copy(error = failure)
             } finally {
                 state.value = state.value.copy(busy = null, canCancel = false)

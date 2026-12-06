@@ -55,7 +55,14 @@ internal fun PdfFileCard(
     changePainter: androidx.compose.ui.graphics.painter.Painter? = null,
     incoming: Boolean = false,
     changeLabel: String? = null,
+    pages: Int? = null,
+    bytes: Long? = null,
 ) {
+    if (LocalHomeHero.current) {
+        // On Home the selected file becomes the hero card: preview, status, pages, size.
+        HeroDocument(name, details, preview, locked, enabled, change, remove, pages, bytes)
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val canOpen = preview != null && !locked

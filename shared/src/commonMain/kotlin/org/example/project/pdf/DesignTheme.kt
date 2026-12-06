@@ -39,58 +39,58 @@ import org.jetbrains.compose.resources.Font
 
 internal enum class ToolkitAppearance(val label: String) { System("System"), Light("Light"), Dark("Dark") }
 
-/** Brand red used only for the logo mark. */
-internal val BrandRed = Color(0xFFEF4A36)
+/** Ember: the single signal colour, used for the mark, selection, and progress. */
+internal val BrandRed = Color(0xFFF2481B)
 
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF16171B), onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE9E9FF), onPrimaryContainer = Color(0xFF2E2FA6),
-    inversePrimary = Color(0xFFB9BAFF),
-    secondary = Color(0xFF4F50E0), onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE9E9FF), onSecondaryContainer = Color(0xFF2E2FA6),
-    tertiary = Color(0xFF17804D), onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFE2F5EA), onTertiaryContainer = Color(0xFF0D5534),
-    background = Color(0xFFF5F5F2), onBackground = Color(0xFF16171B),
-    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF16171B),
-    surfaceVariant = Color(0xFFEEEEEA), onSurfaceVariant = Color(0xFF5D6068),
+    primary = Color(0xFF111112), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFE6DC), onPrimaryContainer = Color(0xFF8A2405),
+    inversePrimary = Color(0xFFFF8A63),
+    secondary = Color(0xFFF2481B), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFFFE6DC), onSecondaryContainer = Color(0xFF8A2405),
+    tertiary = Color(0xFF1F8A4C), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFE2F3E8), onTertiaryContainer = Color(0xFF0E5530),
+    background = Color(0xFFF4F3EF), onBackground = Color(0xFF111112),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF111112),
+    surfaceVariant = Color(0xFFEEEDE8), onSurfaceVariant = Color(0xFF6E6D69),
     surfaceTint = Color.Transparent,
-    inverseSurface = Color(0xFF232428), inverseOnSurface = Color(0xFFF2F2EF),
-    error = Color(0xFFCF3128), onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFDE9E7), onErrorContainer = Color(0xFF8A1B15),
-    outline = Color(0xFF8B8E95), outlineVariant = Color(0xFFE2E2DD),
+    inverseSurface = Color(0xFF1B1B1D), inverseOnSurface = Color(0xFFF1F0EB),
+    error = Color(0xFFC8241A), onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFDE8E6), onErrorContainer = Color(0xFF861A12),
+    outline = Color(0xFFA3A29C), outlineVariant = Color(0xFFE3E1DA),
     scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFFFFFFFF), surfaceDim = Color(0xFFE6E6E2),
-    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFAFAF8),
-    surfaceContainer = Color(0xFFF0F0EC), surfaceContainerHigh = Color(0xFFEAEAE6),
-    surfaceContainerHighest = Color(0xFFE3E3DE),
+    surfaceBright = Color(0xFFFFFFFF), surfaceDim = Color(0xFFE5E4DF),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFAF9F6),
+    surfaceContainer = Color(0xFFF0EFEA), surfaceContainerHigh = Color(0xFFE9E8E2),
+    surfaceContainerHighest = Color(0xFFDFDED8),
 )
 
 private val DarkScheme = darkColorScheme(
-    primary = Color(0xFFF2F2EF), onPrimary = Color(0xFF111215),
-    primaryContainer = Color(0xFF292A55), onPrimaryContainer = Color(0xFFDCDCFF),
-    inversePrimary = Color(0xFF4F50E0),
-    secondary = Color(0xFF9D9EFF), onSecondary = Color(0xFF14153F),
-    secondaryContainer = Color(0xFF292A55), onSecondaryContainer = Color(0xFFDCDCFF),
-    tertiary = Color(0xFF63D59D), onTertiary = Color(0xFF06301C),
-    tertiaryContainer = Color(0xFF15372A), onTertiaryContainer = Color(0xFFBDEFD3),
-    background = Color(0xFF0C0D0F), onBackground = Color(0xFFEDEDEA),
-    surface = Color(0xFF16171A), onSurface = Color(0xFFEDEDEA),
-    surfaceVariant = Color(0xFF222428), onSurfaceVariant = Color(0xFFA2A5AD),
+    primary = Color(0xFFF1F0EB), onPrimary = Color(0xFF0A0A0B),
+    primaryContainer = Color(0xFF3A170C), onPrimaryContainer = Color(0xFFFFD5C7),
+    inversePrimary = Color(0xFFF2481B),
+    secondary = Color(0xFFFF6235), onSecondary = Color(0xFF1A0700),
+    secondaryContainer = Color(0xFF3A170C), onSecondaryContainer = Color(0xFFFFD5C7),
+    tertiary = Color(0xFF4CC985), onTertiary = Color(0xFF032412),
+    tertiaryContainer = Color(0xFF123522), onTertiaryContainer = Color(0xFFBDEFD3),
+    background = Color(0xFF0B0B0D), onBackground = Color(0xFFF4F3EF),
+    surface = Color(0xFF141417), onSurface = Color(0xFFF4F3EF),
+    surfaceVariant = Color(0xFF232325), onSurfaceVariant = Color(0xFF8E8D88),
     surfaceTint = Color.Transparent,
-    inverseSurface = Color(0xFFEDEDEA), inverseOnSurface = Color(0xFF16171A),
-    error = Color(0xFFFF8A80), onError = Color(0xFF4A0B07),
+    inverseSurface = Color(0xFFF1F0EB), inverseOnSurface = Color(0xFF151516),
+    error = Color(0xFFFF7B70), onError = Color(0xFF450A05),
     errorContainer = Color(0xFF3C1512), onErrorContainer = Color(0xFFFFDAD5),
-    outline = Color(0xFF6C6F77), outlineVariant = Color(0xFF2A2C31),
+    outline = Color(0xFF5E5D59), outlineVariant = Color(0xFF27272A),
     scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFF2A2C31), surfaceDim = Color(0xFF0C0D0F),
-    surfaceContainerLowest = Color(0xFF09090B), surfaceContainerLow = Color(0xFF131417),
-    surfaceContainer = Color(0xFF1B1C20), surfaceContainerHigh = Color(0xFF222428),
-    surfaceContainerHighest = Color(0xFF2A2C31),
+    surfaceBright = Color(0xFF2C2C2F), surfaceDim = Color(0xFF0A0A0B),
+    surfaceContainerLowest = Color(0xFF060607), surfaceContainerLow = Color(0xFF111112),
+    surfaceContainer = Color(0xFF1B1B1D), surfaceContainerHigh = Color(0xFF232325),
+    surfaceContainerHighest = Color(0xFF2C2C2F),
 )
 
 /** Soft background and strong foreground for one tool category. */
 @Immutable
-internal data class CategoryTint(val container: Color, val content: Color)
+internal data class CategoryTint(val container: Color, val content: Color, val start: Color = content, val end: Color = content)
 
 internal enum class ToolCategory(val label: String) {
     Organize("Organize"),
@@ -101,11 +101,16 @@ internal enum class ToolCategory(val label: String) {
 }
 
 private fun tintFor(category: ToolCategory, dark: Boolean): CategoryTint = when (category) {
-    ToolCategory.Organize -> if (dark) CategoryTint(Color(0xFF1B2646), Color(0xFF9FB9FF)) else CategoryTint(Color(0xFFE7EEFF), Color(0xFF2556D4))
-    ToolCategory.Edit -> if (dark) CategoryTint(Color(0xFF2A2145), Color(0xFFC9B4FF)) else CategoryTint(Color(0xFFF0EAFF), Color(0xFF6B3FD3))
-    ToolCategory.Convert -> if (dark) CategoryTint(Color(0xFF15332A), Color(0xFF7DDBAA)) else CategoryTint(Color(0xFFE3F5EB), Color(0xFF14784A))
-    ToolCategory.Protect -> if (dark) CategoryTint(Color(0xFF3D1A23), Color(0xFFFF9EB1)) else CategoryTint(Color(0xFFFFE9ED), Color(0xFFC0264C))
-    ToolCategory.Optimize -> if (dark) CategoryTint(Color(0xFF3A2A12), Color(0xFFFFC978)) else CategoryTint(Color(0xFFFFF1DC), Color(0xFF9C5600))
+    ToolCategory.Organize -> if (dark) CategoryTint(Color(0xFF1B2646), Color(0xFF9FB9FF), Color(0xFF6F9BFF), Color(0xFF3557E6))
+        else CategoryTint(Color(0xFFE7EEFF), Color(0xFF2556D4), Color(0xFF5B8CFF), Color(0xFF2F50DC))
+    ToolCategory.Edit -> if (dark) CategoryTint(Color(0xFF2A2145), Color(0xFFC9B4FF), Color(0xFFB08BFF), Color(0xFF7144E8))
+        else CategoryTint(Color(0xFFF0EAFF), Color(0xFF6B3FD3), Color(0xFFA57CFF), Color(0xFF6A3BDE))
+    ToolCategory.Convert -> if (dark) CategoryTint(Color(0xFF15332A), Color(0xFF7DDBAA), Color(0xFF3BE0A6), Color(0xFF0FA571))
+        else CategoryTint(Color(0xFFE3F5EB), Color(0xFF14784A), Color(0xFF2ED39A), Color(0xFF0C9765))
+    ToolCategory.Protect -> if (dark) CategoryTint(Color(0xFF3D1A23), Color(0xFFFF9EB1), Color(0xFFFF8AA2), Color(0xFFE83F66))
+        else CategoryTint(Color(0xFFFFE9ED), Color(0xFFC0264C), Color(0xFFFF7A96), Color(0xFFDC3159))
+    ToolCategory.Optimize -> if (dark) CategoryTint(Color(0xFF3A2A12), Color(0xFFFFC978), Color(0xFFFFC866), Color(0xFFF5842A))
+        else CategoryTint(Color(0xFFFFF1DC), Color(0xFF9C5600), Color(0xFFFFBE52), Color(0xFFEF7B1C))
 }
 
 internal val LocalDarkTheme = compositionLocalOf { false }

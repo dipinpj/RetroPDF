@@ -51,6 +51,13 @@ Use Kotlin domain commands, shared Compose/MVVM UI, and Koin-bound Android and w
 | [Extraction and comparison](25-extract-and-compare.md) | ✓ Extract supported embedded images, ✓ Extract file attachments, ✓ Extract links, bookmarks and metadata, ✓ Compare visually, ✓ Compare selectable text, ✓ Identify changed pages and export reports |
 | [Viewing and navigation](26-viewer-and-navigation.md) | ✓ PDF preview and page thumbnails, ✓ Search selectable text, ✓ Jump to page and use bookmarks, ✓ Open supported PDF links, ✓ Two-page view, ✓ Print PDF where supported, ✓ Share or download PDF |
 | [Accessibility and publishing](27-accessibility-and-publishing.md) | ✓ Set document language/title · Limited: page-level tags, sibling reading order, existing Figure descriptions, PDF/UA screening, raster PDF/A-2b export, PDF/X-4 screening |
-| [Additional actions](28-additional-actions.md) | Planned: Open with / Share to app, Recent files, Compress to a target size, Fill & Sign, HEIC to PDF, PDF to long image, Batch mode, multi-page and ID card scanning, URL to PDF · ✓ Open PDF from link · Planned later: remove blank or duplicate pages, split by bookmarks or size, flatten everything, remove annotations, invert colours, remove restrictions, poster printing, backgrounds and letterhead, page labels, auto-links, table of contents, TIFF/SVG/CSV/ODT conversion, PDF to SVG, scan filters, read aloud |
+| [Platform integration](29-platform-integration.md) | Planned: Open with / Share to app, Recent files, Batch mode, Undo after an action, Saved workflows |
+| [Size targets and cleanup](30-size-and-cleanup.md) | Planned: Compress to a target size, Remove blank pages, Remove duplicate pages, Flatten everything, Remove annotations, Invert colours, Black-and-white scan, Remove restrictions |
+| [Fill & Sign](31-fill-and-sign.md) | Planned: Fill & Sign canvas, Saved signatures and initials, Text, ticks and dates |
+| [Web pages and links](32-web-pages-and-links.md) | ✓ Open PDF from link · Planned: URL to PDF (Android) |
+| [More conversions](33-more-conversions.md) | Planned: HEIC/HEIF, multi-page TIFF, SVG, CSV, ODT/RTF to PDF; PDF to long image; PDF to SVG |
+| [Scanner upgrades](34-scanner-upgrades.md) | Planned: Multi-page capture, ID card mode, Scan filters, Auto-rotate, QR and barcode reading |
+| [Advanced organize and layout](35-advanced-organize-and-layout.md) | Planned: Split by bookmarks, size or separator; Merge with bookmarks; Poster printing; Background and border; Letterhead; Page labels; Auto-link URLs; Table of contents; Embed attachments |
+| [Reading experience](36-reading-experience.md) | Planned: Read aloud, Night and sepia, Remember last page, Quick highlight |
 
 ✓ indicates a shipped action. [PDF Association feature reference](https://pdfa.org/product/adobe-pdf-library/)

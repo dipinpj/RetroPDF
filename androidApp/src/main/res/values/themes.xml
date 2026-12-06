@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.RetroPdf" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F5F5F2</item>
-        <item name="android:colorAccent">#4F50E0</item>
+        <item name="android:windowBackground">#F5F4F0</item>
+        <item name="android:colorAccent">#F2481B</item>
     </style>
 </resources>

@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -144,6 +145,7 @@ internal class FormsViewModel(private val port: FormsPort, private val onSaved: 
     override fun onCleared() { cancel(); port.close() }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FormsScreen(
     model: FormsViewModel, choose: () -> Unit, import: () -> Unit, save: (FormsResult) -> Unit,
@@ -152,95 +154,98 @@ internal fun FormsScreen(
 ) {
     val state by model.state.collectAsState()
     val enabled = state.busy == null
-    ToolkitWorkspace {
-        ToolHeading("PDF forms", "Fill a form, add fields, or save a static copy on this device.")
-        RetroPanel {
-            OutlinedButton(choose, enabled = enabled) { Text(if (state.document == null) "Choose PDF" else "Change PDF") }
-            state.document?.let { doc ->
-                PdfFileCard(doc.name, "${doc.pages} pages", sourcePreview(doc, 1), enabled)
-                Text(if (state.fields.isEmpty()) "No form fields yet. Add one below." else "${state.fields.size} form fields")
-            }
+    val goHome = LocalCompletedExportHome.current
+    var confirmFlatten by remember { mutableStateOf(false) }
+    ToolkitWorkspace(bottomBar = if (state.document == null && state.busy == null) null else { {
+        val result = state.result
+        when {
+            result != null && state.saved -> ToolActionBar(
+                if (goHome != null) "Done" else "Saved", { goHome?.invoke() }, goHome != null, icon = ToolkitIcons.Check,
+            )
+            result != null -> ToolActionBar(if (web) "Download" else "Save", { save(result) }, enabled, busy = state.busy)
+            else -> ToolActionBar(
+                when (state.outputMode) {
+                    FormOutput.Flattened -> "Flatten PDF"
+                    else -> "Save form"
+                },
+                { if (state.outputMode == FormOutput.Flattened) confirmFlatten = true else model.create() },
+                enabled && state.fields.isNotEmpty(), busy = state.busy,
+                onCancel = model::cancel.takeIf { state.busy != "Saving file" },
+            )
         }
-        state.document?.let { doc ->
+    } }) {
+        ToolHeading("PDF forms", "")
+        val document = state.document
+        if (document == null) {
+            ChooseFileCard("Choose a PDF form", "Choose PDF", choose, enabled, ToolkitIcons.Form)
+        } else {
+            PdfFileCard(document.name,
+                if (state.fields.isEmpty()) "${document.pages} pages · no fields yet" else "${document.pages} pages · ${state.fields.size} fields",
+                sourcePreview(document, 1), enabled, change = choose)
+        }
+        document?.let { doc ->
             val fields = state.fields
             if (fields.isNotEmpty()) RetroPanel {
-                Text("Fill form", style = MaterialTheme.typography.titleLarge)
-                if (fields.any { it.kind == FormKind.Unsupported }) Text("Some fields are shown for reference and cannot be edited in this tool.")
-                var offset by remember(doc, fields.size) { mutableIntStateOf(0) }
-                if (fields.size > 8) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton({ offset -= 8 }, enabled = enabled && offset > 0) { Text("Previous fields") }
-                    TextButton({ offset += 8 }, enabled = enabled && offset + 8 < fields.size) { Text("Next fields") }
-                }
-                for (field in fields.drop(offset).take(8)) key(field.name) {
+                Text("Fill in", style = MaterialTheme.typography.titleMedium)
+                for (field in fields) key(field.name) {
                     val value = state.edits[field.name] ?: field.value
                     FillFormField(field, value, enabled) { model.value(field, it) }
                     if (state.created.any { it.name == field.name }) {
-                        TextButton({ model.remove(field.name) }, enabled = enabled) { Text("Remove added field") }
+                        TextButton({ model.remove(field.name) }, enabled = enabled) { Text("Remove this field") }
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(import, enabled = enabled && fields.any { it.editable && it.exportable }) { Text("Import form data") }
-                    OutlinedButton(model::data, enabled = enabled && fields.any { it.editable && it.exportable }) { Text("Export form data") }
+                Disclosure("Form data") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(import, enabled = enabled && fields.any { it.editable && it.exportable }) { Text("Import") }
+                        OutlinedButton(model::data, enabled = enabled && fields.any { it.editable && it.exportable }) { Text("Export") }
+                    }
                 }
-                Text("A .pdfform file contains field values. Review it before sharing.")
             }
             FormDesigner(doc, state.draft, enabled, model::draft, model::add, sourcePreview)
             RetroPanel {
-                Text("Save a copy", style = MaterialTheme.typography.titleLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FormOutput.entries.forEach { mode ->
-                        FilterChip(mode == state.outputMode, { model.mode(mode) }, enabled = enabled, label = { Text(mode.label) })
-                    }
-                }
-                Text(when (state.outputMode) {
-                    FormOutput.Filled -> "Checks supported required values. Fields stay editable."
-                    FormOutput.Template -> "Leaves required fields available to complete later."
-                    FormOutput.Flattened -> "Paints the current form appearances onto the pages. Fields in the copy cannot be edited."
-                })
-                var confirm by remember(doc, state.outputMode) { mutableStateOf(false) }
-                if (!confirm) {
-                    Button({ if (state.outputMode == FormOutput.Flattened) confirm = true else model.create() },
-                        enabled = enabled && fields.isNotEmpty()) { Text("Prepare PDF") }
-                } else {
-                    Text("The exported copy will have static page content in place of its form fields.")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button({ confirm = false; model.create() }, enabled = enabled) { Text("Flatten copy") }
-                        TextButton({ confirm = false }, enabled = enabled) { Text("Cancel") }
-                    }
-                }
+                Text("Save as", style = MaterialTheme.typography.titleSmall)
+                ChoiceChips(FormOutput.entries, state.outputMode, { it.label }, enabled) { model.mode(it) }
             }
         }
-        state.busy?.let { JobProgress(it, model::cancel.takeIf { state.busy != "Saving file" }) }
         state.error?.let { ToolMessage(it, error = true) }
         state.review?.let { review ->
             RetroPanel {
-                Text("Review form data", style = MaterialTheme.typography.titleLarge)
-                Text("${review.accepted.size} matching fields · ${review.ignored.size} skipped")
-                Column(Modifier.fillMaxWidth()) {
-                    review.accepted.entries.take(10).forEach { (name, value) ->
-                        val label = state.fields.firstOrNull { it.name == name }?.label ?: name
-                        Text("$label — ${value.ifBlank { "(blank)" }.take(100)}")
-                    }
-                    if (review.accepted.size > 10) Text("And ${review.accepted.size - 10} more matching fields")
-                    if (review.ignored.isNotEmpty()) Text("Skipped: " + review.ignored.take(5).joinToString())
+                Text("${review.accepted.size} matching fields · ${review.ignored.size} skipped",
+                    style = MaterialTheme.typography.titleMedium)
+                review.accepted.entries.take(10).forEach { (name, value) ->
+                    val label = state.fields.firstOrNull { it.name == name }?.label ?: name
+                    Text("$label — ${value.ifBlank { "(blank)" }.take(100)}", style = MaterialTheme.typography.bodySmall)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(model::applyImport, enabled = enabled && review.accepted.isNotEmpty()) { Text("Apply matching values") }
-                    TextButton(model::dismissImport) { Text("Discard import") }
+                if (review.accepted.size > 10) Text("And ${review.accepted.size - 10} more", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(model::applyImport, enabled = enabled && review.accepted.isNotEmpty()) { Text("Apply values") }
+                    TextButton(model::dismissImport) { Text("Discard") }
                 }
             }
         }
         state.result?.let { result ->
-            RetroPanel {
+            Column(Modifier.revealOnAppear(result.name), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (result.pdf) PdfResultActions(listOf(result.name), enabled, { _, name -> preview(name) }, { _, name -> use(name) })
-                else Text(result.name)
-                Button({ save(result) }, enabled = enabled) { Text(if (web) "Download" else "Save file") }
-                if (state.saved) {
-                    ToolMessage(if (web) "Download started." else "Saved successfully.")
-                    CompletedExportHome()
+                else RetroPanel {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SuccessBadge(32.dp)
+                        Text(result.name, style = MaterialTheme.typography.titleMedium)
+                    }
                 }
+                if (state.saved) ToolMessage(if (web) "Download started." else "Saved successfully.")
             }
         }
+    }
+    if (confirmFlatten) {
+        AlertDialog(
+            onDismissRequest = { confirmFlatten = false },
+            title = { Text("Flatten this form?") },
+            text = { Text("The copy will show the current values as fixed page content. Its fields can't be edited.") },
+            confirmButton = {
+                Button({ confirmFlatten = false; model.create() }) { Text("Flatten") }
+            },
+            dismissButton = { TextButton({ confirmFlatten = false }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -259,25 +264,14 @@ private fun FillFormField(field: FormField, value: String, enabled: Boolean, upd
     when (field.kind) {
         FormKind.Text -> OutlinedTextField(value, update, label = { Text(label) }, singleLine = !field.multiline,
             maxLines = if (field.multiline) 6 else 1, modifier = Modifier.fillMaxWidth(), enabled = enabled)
-        FormKind.Check -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Checkbox(value == "true", { update(it.toString()) }, enabled = enabled)
-            Text(label)
-        }
+        FormKind.Check -> ToggleTile(label, value == "true", { update(it.toString()) }, enabled = enabled)
         FormKind.Radio, FormKind.Dropdown -> {
-            var expanded by remember { mutableStateOf(false) }
-            Text(label)
             fun display(option: String) = field.optionLabels.getOrNull(field.options.indexOf(option)) ?: option
-            Box {
-                OutlinedButton({ expanded = true }, enabled = enabled) { Text(display(value).ifEmpty { "Choose an option" }) }
-                DropdownMenu(expanded, { expanded = false }) {
-                    if (!field.required && value.isNotEmpty()) {
-                        DropdownMenuItem(text = { Text("Clear selection") }, onClick = { expanded = false; update("") })
-                    }
-                    field.options.forEach { option ->
-                        DropdownMenuItem(text = { Text(display(option)) }, onClick = { expanded = false; update(option) })
-                    }
-                }
-            }
+            OptionPicker(
+                label, field.options, value.takeIf { it.isNotEmpty() }, ::display, update,
+                enabled = enabled, placeholder = "Choose an option",
+                onClear = if (!field.required) ({ update("") }) else null,
+            )
         }
         else -> Unit
     }
@@ -290,19 +284,14 @@ private fun FormDesigner(
 ) {
     var show by remember(doc) { mutableStateOf(false) }
     RetroPanel {
-        TextButton({ show = !show }, enabled = enabled) { Text(if (show) "Hide field creator" else "Create a field") }
+        ToggleTile("Create a field", show, { show = it }, enabled = enabled, switch = true,
+            description = "Add text, checkbox, choice or signature fields")
         if (show) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(FormKind.Text, FormKind.Check, FormKind.Dropdown, FormKind.Signature).forEach { kind ->
-                    FilterChip(draft.kind == kind, { change(draft.copy(kind = kind)) }, enabled = enabled, label = { Text(kind.label) })
-                }
-            }
+            val kinds = listOf(FormKind.Text, FormKind.Check, FormKind.Dropdown, FormKind.Signature)
+            PillGroup(kinds.map { it.label }, kinds.indexOf(draft.kind), { change(draft.copy(kind = kinds[it])) }, enabled)
             OutlinedTextField(draft.name, { change(draft.copy(name = it.take(64))) }, label = { Text("Unique field name") }, singleLine = true, enabled = enabled)
             OutlinedTextField(draft.label, { change(draft.copy(label = it.take(100))) }, label = { Text("Field label for readers") }, singleLine = true, enabled = enabled)
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Checkbox(draft.required, { change(draft.copy(required = it)) }, enabled = enabled)
-                Text("Required")
-            }
+            ToggleTile("Required", draft.required, { change(draft.copy(required = it)) }, enabled = enabled)
             if (draft.kind == FormKind.Dropdown) {
                 OutlinedTextField(draft.choices, { change(draft.copy(choices = it.take(3000))) }, label = { Text("Options, one per line") },
                     minLines = 2, maxLines = 5, enabled = enabled)

@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
@@ -196,75 +198,78 @@ internal fun InspectionScreen(
 ) {
     val state by model.state.collectAsState()
     val enabled = state.busy == null
-    ToolkitWorkspace {
-        ToolHeading("Extract & compare", "Inspect data inside a PDF or check what changed between two versions.")
+    val comparison = state.mode == InspectionMode.Compare
+    val settings = state.compare
+    val goHome = LocalCompletedExportHome.current
+    ToolkitWorkspace(bottomBar = {
+        val result = state.result
+        when {
+            result != null && state.saved -> ToolActionBar(
+                if (goHome != null) "Done" else "Saved", { goHome?.invoke() }, goHome != null, icon = ToolkitIcons.Check,
+            )
+            result != null -> ToolActionBar(if (web) "Download" else "Save", { save(result) }, enabled, busy = state.busy)
+            comparison -> ToolActionBar("Compare PDFs", model::comparison,
+                enabled && state.before != null && state.after != null && (settings.text || settings.visual),
+                busy = state.busy, onCancel = model::cancel.takeIf { state.busy != "Saving file" })
+            else -> ToolActionBar("Inspect PDF", model::inspect, enabled && state.before != null,
+                busy = state.busy, onCancel = model::cancel.takeIf { state.busy != "Saving file" })
+        }
+    }) {
+        ToolHeading("Extract & compare", "")
+        ChoiceChips(InspectionMode.entries, state.mode, { it.label }, enabled) { model.changeMode(it) }
+        SourceSlot(state.before, if (comparison) "Before" else null, enabled, sourcePreview) { choose(0) }
+        if (comparison) SourceSlot(state.after, "After", enabled, sourcePreview) { choose(1) }
         RetroPanel {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InspectionMode.entries.forEach { mode ->
-                    FilterChip(state.mode == mode, { model.changeMode(mode) }, enabled = enabled, label = { Text(mode.label) })
-                }
-            }
-            val comparison = state.mode == InspectionMode.Compare
-            OutlinedButton({ choose(0) }, enabled = enabled) {
-                Text(if (comparison) "Choose before PDF" else if (state.before == null) "Choose PDF" else "Change PDF")
-            }
-            state.before?.let { PdfFileCard(it.name, "${it.count} pages", sourcePreview(it), enabled) }
             if (comparison) {
-                OutlinedButton({ choose(1) }, enabled = enabled) { Text("Choose after PDF") }
-                state.after?.let { PdfFileCard(it.name, "${it.count} pages", sourcePreview(it), enabled) }
-                val settings = state.compare
-                OutlinedTextField(settings.beforePages, { model.settings(settings.copy(beforePages = it.take(120))) },
-                    label = { Text("Before pages, blank for all") }, placeholder = { Text("1,3-5") }, singleLine = true, enabled = enabled)
-                OutlinedTextField(settings.afterPages, { model.settings(settings.copy(afterPages = it.take(120))) },
-                    label = { Text("After pages, blank for all") }, placeholder = { Text("1,3-5") }, singleLine = true, enabled = enabled)
-                Text("Select up to 30 pages from each file.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CompareAlignment.entries.forEach { alignment ->
-                        FilterChip(settings.alignment == alignment, { model.settings(settings.copy(alignment = alignment)) }, enabled = enabled,
-                            label = { Text(alignment.label) })
+                SwitchRow("Compare text", settings.text, enabled) { model.settings(settings.copy(text = it)) }
+                SwitchRow("Compare appearance", settings.visual, enabled) { model.settings(settings.copy(visual = it)) }
+                Disclosure("Pages and matching") {
+                    ChoiceChips(CompareAlignment.entries, settings.alignment, { it.label }, enabled) {
+                        model.settings(settings.copy(alignment = it))
                     }
+                    OutlinedTextField(settings.beforePages, { model.settings(settings.copy(beforePages = it.take(120))) },
+                        Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                        label = { Text("Before pages (blank for all)") }, placeholder = { Text("1, 3-5") }, singleLine = true, enabled = enabled)
+                    OutlinedTextField(settings.afterPages, { model.settings(settings.copy(afterPages = it.take(120))) },
+                        Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                        label = { Text("After pages (blank for all)") }, placeholder = { Text("1, 3-5") }, singleLine = true, enabled = enabled)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(settings.text, { model.settings(settings.copy(text = !settings.text)) }, enabled = enabled,
-                        label = { Text("Compare selectable text") })
-                    FilterChip(settings.visual, { model.settings(settings.copy(visual = !settings.visual)) }, enabled = enabled,
-                        label = { Text("Compare page appearance") })
-                }
-                Text("Scans may have no selectable text. Text alignment uses identical text as anchors. Font rendering can affect visual results.")
-                Button(model::comparison, enabled = enabled && state.before != null && state.after != null && (settings.text || settings.visual)) { Text("Compare selected pages") }
             } else {
-                OutlinedTextField(state.range, model::range, label = { Text("Page range, blank for the first 30") },
-                    placeholder = { Text("1,3-5") }, singleLine = true, enabled = enabled)
-                if (state.mode == InspectionMode.Attachments) Text("Embedded files are saved as data. Only open files you trust.")
-                if (state.mode == InspectionMode.Images) Text("Lists supported image objects. Repeated references to the same object are shown once.")
-                Button(model::inspect, enabled = enabled && state.before != null) { Text("Inspect PDF") }
+                OutlinedTextField(state.range, model::range, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                    label = { Text("Pages (blank for the first 30)") }, placeholder = { Text("1, 3-5") }, singleLine = true, enabled = enabled)
+                if (state.mode == InspectionMode.Attachments) {
+                    Text("Only open attachments you trust.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
-        state.busy?.let { JobProgress(it, model::cancel.takeIf { state.busy != "Saving file" }) }
         state.error?.let { ToolMessage(it, error = true) }
         state.catalog?.let { catalog ->
             RetroPanel {
                 catalog.notice?.let { ToolMessage(it, error = false) }
-                if (catalog.assets.isEmpty() && catalog.details.isEmpty()) Text("No supported items found.")
+                if (catalog.assets.isEmpty() && catalog.details.isEmpty()) {
+                    Text("Nothing found on these pages.", style = MaterialTheme.typography.bodyMedium)
+                }
                 if (catalog.assets.isNotEmpty()) {
-                    Text("${catalog.assets.size} items · ${state.selected.size} selected")
-                    PagedInspectionItems(catalog.assets, enabled) { item ->
-                        Column {
-                            FilterChip(item.key in state.selected, { model.select(item.key) }, enabled = enabled && item.supported,
-                                label = { Text(item.name) })
-                            Text(item.details + (item.bytes?.let { " · $it bytes declared" } ?: ""))
-                        }
+                    Text("${catalog.assets.size} found · ${state.selected.size} selected", style = MaterialTheme.typography.titleSmall)
+                    PagedInspectionItems(catalog.assets) { item ->
+                        ToggleTile(item.name, item.key in state.selected, { model.select(item.key) },
+                            enabled = enabled && item.supported,
+                            description = item.details + (item.bytes?.let { " · ${formatBytes(it.toLong())}" } ?: ""))
                     }
-                    if (state.mode == InspectionMode.Images) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(!state.jpeg, { model.imageFormat(false) }, enabled = enabled, label = { Text("PNG") })
-                        FilterChip(state.jpeg, { model.imageFormat(true) }, enabled = enabled, label = { Text("JPG") })
+                    if (state.mode == InspectionMode.Images) {
+                        SegmentedControl(listOf("PNG", "JPG"), if (state.jpeg) 1 else 0, { model.imageFormat(it == 1) }, enabled)
                     }
-                    Button(model::assets, enabled = enabled && state.selected.isNotEmpty()) { Text("Prepare selected files") }
+                    Button(model::assets, Modifier.fillMaxWidth().height(52.dp), enabled = enabled && state.selected.isNotEmpty()) {
+                        Text("Export ${state.selected.size} selected")
+                    }
                 }
                 if (catalog.details.isNotEmpty()) {
-                    PagedInspectionItems(catalog.details, enabled) { row ->
-                        Text(row.type + " · " + row.name + (row.page?.let { " · Page $it" } ?: ""), style = MaterialTheme.typography.titleMedium)
-                        Text(row.value)
+                    PagedInspectionItems(catalog.details) { row ->
+                        Column {
+                            Text(row.type + " · " + row.name + (row.page?.let { " · Page $it" } ?: ""), style = MaterialTheme.typography.titleSmall)
+                            Text(row.value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     InspectionReportActions(state.reportType, enabled, model::format, model::report)
                 }
@@ -273,76 +278,100 @@ internal fun InspectionScreen(
         state.report?.let { report ->
             RetroPanel {
                 val changed = report.rows.count { it.result in listOf("Changed page", "Inserted page", "Deleted page") }
-                val unavailable = report.rows.count { it.result == "Text unavailable" }
-                Text("$changed changed, inserted, or deleted · ${report.rows.size} rows", style = MaterialTheme.typography.titleLarge)
-                if (unavailable > 0) Text("$unavailable row(s) had no selectable text and no visual comparison.")
-                PagedInspectionItems(report.rows.withIndex().toList(), enabled) { (index, row) ->
+                Text(if (changed == 0) "No changes found" else "$changed ${if (changed == 1) "page changed" else "pages changed"}",
+                    style = MaterialTheme.typography.titleLarge, modifier = Modifier.revealOnAppear(report))
+                PagedInspectionItems(report.rows.withIndex().toList()) { (index, row) ->
                     val from = row.pair.before?.toString() ?: "—"
                     val to = row.pair.after?.toString() ?: "—"
-                    Text("Page $from → $to · ${row.result}", style = MaterialTheme.typography.titleMedium)
-                    row.visual?.let { Text(it) }
-                    row.text?.let { Text(it.status) }
-                    OutlinedButton({ model.previewRow(index) }, enabled = enabled) { Text("Review row ${index + 1}") }
+                    Surface(onClick = { model.previewRow(index) }, enabled = enabled, shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Page $from → $to", style = MaterialTheme.typography.titleSmall, fontFamily = homeMono())
+                                Text(row.result, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(ToolkitIcons.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
                 InspectionReportActions(state.reportType, enabled, model::format, model::report)
             }
             state.detail?.let { detail ->
                 val row = report.rows[detail.row]
                 RetroPanel {
-                    Text("Comparison row ${detail.row + 1}", style = MaterialTheme.typography.titleLarge)
+                    Text("Row ${detail.row + 1}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.revealOnAppear(detail.row))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Before")
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Before", style = MaterialTheme.typography.labelMedium)
                             detail.before?.let { Image(it, "Before page", Modifier.fillMaxWidth().heightIn(max = 260.dp)) } ?: Text("No page")
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text("After")
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("After", style = MaterialTheme.typography.labelMedium)
                             detail.after?.let { Image(it, "After page", Modifier.fillMaxWidth().heightIn(max = 260.dp)) } ?: Text("No page")
                         }
                     }
                     detail.overlay?.let {
-                        Text("Changed areas are highlighted")
+                        Text("Changes highlighted", style = MaterialTheme.typography.labelMedium)
                         Image(it, "Visual difference overlay", Modifier.fillMaxWidth().heightIn(max = 310.dp))
                     }
                     row.text?.let { delta ->
-                        delta.removed.forEach { Text("Removed · $it") }
-                        delta.added.forEach { Text("Added · $it") }
-                        delta.moved.forEach { Text("Possible move · $it") }
-                        if (delta.excerpt) Text("Text changes are shown as a bounded excerpt.")
+                        delta.removed.forEach { Text("− $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        delta.added.forEach { Text("+ $it", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall) }
+                        delta.moved.forEach { Text("↕ $it", style = MaterialTheme.typography.bodySmall) }
                     }
                 }
             }
         }
         state.result?.let { result ->
             RetroPanel {
-                Text(result.name, style = MaterialTheme.typography.titleMedium)
-                result.sample?.let { Image(it, "First exported image", Modifier.fillMaxWidth().heightIn(max = 250.dp)) }
-                Button({ save(result) }, enabled = enabled) { Text(if (web) "Download" else "Save file") }
-                if (state.saved) {
-                    ToolMessage(if (web) "Download started." else "Saved successfully.")
-                    CompletedExportHome()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.revealOnAppear(result.name)) {
+                    SuccessBadge(32.dp)
+                    Text(result.name, style = MaterialTheme.typography.titleMedium)
                 }
+                result.sample?.let { Image(it, "First exported image", Modifier.fillMaxWidth().heightIn(max = 250.dp)) }
+                if (state.saved) ToolMessage(if (web) "Download started." else "Saved successfully.")
             }
         }
     }
 }
 
 @Composable
-private fun InspectionReportActions(type: ReportType, enabled: Boolean, change: (ReportType) -> Unit, prepare: () -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ReportType.entries.forEach {
-            FilterChip(type == it, { change(it) }, enabled = enabled, label = { Text(it.name.uppercase()) })
-        }
+private fun SourceSlot(
+    source: InspectSource?,
+    label: String?,
+    enabled: Boolean,
+    preview: (InspectSource) -> PdfFilePreview?,
+    choose: () -> Unit,
+) {
+    val title = when (label) {
+        null -> "Choose a PDF"
+        "Before" -> "Choose the original PDF"
+        else -> "Choose the changed PDF"
     }
-    Button(prepare, enabled = enabled) { Text("Prepare report") }
+    if (source == null) ChooseFileCard(title, "Choose PDF", choose, enabled)
+    else PdfFileCard(source.name, "${source.count} pages", preview(source), enabled, change = choose, eyebrow = label)
 }
 
 @Composable
-private fun <T> PagedInspectionItems(items: List<T>, enabled: Boolean, row: @Composable (T) -> Unit) {
-    var offset by remember(items) { mutableIntStateOf(0) }
-    if (items.size > 8) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton({ offset -= 8 }, enabled = enabled && offset > 0) { Text("Previous items") }
-        TextButton({ offset += 8 }, enabled = enabled && offset + 8 < items.size) { Text("Next items") }
+private fun InspectionReportActions(type: ReportType, enabled: Boolean, change: (ReportType) -> Unit, prepare: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            SegmentedControl(ReportType.entries.map { it.name.uppercase() }, ReportType.entries.indexOf(type),
+                { change(ReportType.entries[it]) }, enabled)
+        }
+        OutlinedButton(prepare, Modifier.height(48.dp), enabled = enabled) { Text("Export report") }
     }
-    for (item in items.drop(offset).take(8)) row(item)
+}
+
+/** Long lists show the first dozen items, then grow on request instead of paging. */
+@Composable
+private fun <T> PagedInspectionItems(items: List<T>, row: @Composable (T) -> Unit) {
+    var shown by remember(items) { mutableIntStateOf(12) }
+    Column(Modifier.animateContentSize(Motion.smooth()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.take(shown).forEach { row(it) }
+        if (items.size > shown) {
+            TextButton({ shown += 24 }) { Text("Show ${minOf(24, items.size - shown)} more") }
+        }
+    }
 }

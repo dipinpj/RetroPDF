@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,7 +29,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
 
-internal data class WorkspacePdf(val id: Int, val name: String, val handle: String)
+/** The file open on Home. [pages] and [bytes] fill in once the platform has inspected it. */
+internal data class WorkspacePdf(
+    val id: Int,
+    val name: String,
+    val handle: String,
+    val pages: Int? = null,
+    val bytes: Long? = null,
+)
 
 internal fun exportName(source: String, action: String): String {
     val now = Clock.System.now().toString()
@@ -84,10 +90,7 @@ internal fun PdfResultActions(
         if (names.size > 1) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 8.dp)) {
                 itemsIndexed(names) { index, _ ->
-                    FilterChip(
-                        selected == index, { selected = index }, enabled = enabled,
-                        label = { Text("File ${index + 1}", fontFamily = homeMono()) },
-                    )
+                    OptionPill("File ${index + 1}", selected == index, { selected = index }, enabled = enabled)
                 }
             }
         }

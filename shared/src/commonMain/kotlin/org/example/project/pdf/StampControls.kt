@@ -40,20 +40,13 @@ internal fun StampControls(
     TextButton({ expanded = false; update(options.copy(action = StampAction.Content)) }, enabled = enabled) {
         Text("Open content editor")
     }
-    OutlinedButton({ expanded = !expanded }, enabled = enabled) {
-        Text(action.label + if (expanded) " ▴" else " ▾")
-    }
-    if (expanded) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StampAction.entries.filter { it != StampAction.Content }.forEach { item ->
-            FilterChip(item == action, {
-                expanded = false
-                if (item != action) update(options.copy(action = item, text = "", position = when (item) {
-                    StampAction.Image, StampAction.Label -> WatermarkPosition.Center
-                    else -> WatermarkPosition.Bottom
-                }))
-            }, enabled = enabled, label = { Text(item.label) })
-        }
-    }
+    OptionPicker("Stamp", StampAction.entries.filter { it != StampAction.Content }, action, { it.label }, { item ->
+        expanded = false
+        update(options.copy(action = item, text = "", position = when (item) {
+            StampAction.Image, StampAction.Label -> WatermarkPosition.Center
+            else -> WatermarkPosition.Bottom
+        }))
+    }, enabled = enabled)
     if (action.editable) {
         MarkControls(options, count, enabled, preview, update)
     } else {
@@ -66,16 +59,11 @@ internal fun StampControls(
             StampAction.Number, StampAction.Bates -> {
                 StampField(options.start, "Start at", enabled, 9) { update(options.copy(start = it)) }
                 if (action == StampAction.Number) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("1", "Page 1", "1 / 10").forEachIndexed { index, label ->
-                            FilterChip(options.format == index, { update(options.copy(format = index)) },
-                                enabled = enabled, label = { Text(label) })
-                        }
-                    }
+                    SegmentedControl(listOf("1", "Page 1", "1 / 10"), options.format, { update(options.copy(format = it)) }, enabled)
                 } else {
                     StampField(options.text, "Prefix (optional)", enabled, 24) { update(options.copy(text = it)) }
                     StampField(options.padding, "Digits", enabled, 1) { update(options.copy(padding = it)) }
-                    Text("For a batch, order your files in Merge PDF, then choose Use in another tool. Bates numbering runs continuously through the joined PDF.")
+                    Hint("For a batch, order your files in Merge PDF, then choose Use in another tool. Bates numbering runs continuously through the joined PDF.")
                 }
             }
             StampAction.Header -> {
@@ -95,24 +83,19 @@ internal fun StampControls(
             }
             StampAction.Barcode -> {
                 StampField(options.text, "Code 39 value", enabled, 32) { update(options.copy(text = it)) }
-                Text("Use uppercase A–Z, digits, spaces, and - . $ / + %. Print at actual size.")
+                Hint("Use uppercase A–Z, digits, spaces, and - . $ / + %. Print at actual size.")
             }
             else -> Unit
         }
         if (action != StampAction.Header) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WatermarkPosition.entries.forEach { position ->
-                    FilterChip(options.position == position, { update(options.copy(position = position)) },
-                        enabled = enabled, label = { Text(position.name) })
-                }
-            }
+            SegmentedControl(WatermarkPosition.entries.map { it.name }, options.position.ordinal,
+                { update(options.copy(position = WatermarkPosition.entries[it])) }, enabled)
         }
         if (action != StampAction.Barcode) {
             if (action != StampAction.Image) StampField(options.size, "Text size (pt)", enabled, 3) { update(options.copy(size = it)) }
             StampField(options.opacity, "Opacity (%)", enabled, 3) { update(options.copy(opacity = it)) }
         }
         StampField(options.range, "Pages and ranges (optional)", enabled, 20_000) { update(options.copy(range = it)) }
-        Text("Leave blank for all $count pages. Numbering follows document order.")
     }
     if (validation is SplitValidation.Invalid && (!action.editable || options.marks.isNotEmpty())) {
         Text(validation.message(count), color = MaterialTheme.colorScheme.error)
@@ -142,11 +125,7 @@ private fun MarkControls(options: StampOptions, count: Int, enabled: Boolean,
                 author.takeIf { options.action == StampAction.Text }.orEmpty())))
     }
     StampField(pageText, "Page (1–$count)", enabled, 5) { pageText = it }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Gold", "Red", "Blue", "Green").forEachIndexed { index, name ->
-            FilterChip(color == index, { color = index }, enabled = enabled, label = { Text(name) })
-        }
-    }
+    ColorPills(color, { color = it }, enabled)
     if (options.action == StampAction.Text || editing >= 0) {
         StampField(comment, "Comment", enabled, 1000, multiline = true) { comment = it }
         StampField(author, "Author (optional)", enabled, 80) { author = it }
@@ -266,6 +245,7 @@ internal fun MarkCanvas(preview: PdfFilePreview?, marks: List<StampMark>, action
                 val rgb = stampColors[mark.color]
                 val ink = Color(rgb[0], rgb[1], rgb[2])
                 val p = mark.points.map { Offset(it.x * size.width, it.y * size.height) }
+                if (p.isEmpty()) return@forEach
                 val start = p.first()
                 val end = p.last()
                 val top = Offset(minOf(start.x, end.x), minOf(start.y, end.y))

@@ -1,19 +1,18 @@
 package org.example.project.pdf
 
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 internal const val MERGE_MAX_BYTES = 20L * 1024 * 1024
 internal const val MERGE_MAX_PAGES = 2000
@@ -144,6 +143,10 @@ internal class MergeViewModel(
                 body()
             } catch (error: MergeFailure) {
                 state.value = state.value.copy(error = error.message)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                state.value = state.value.copy(error = "Could not merge these PDFs. Check the files and try again.")
             } finally {
                 state.value = state.value.copy(busy = null, canCancel = false)
             }
@@ -167,70 +170,85 @@ internal fun MergeScreen(
 ) {
     val state by model.state.collectAsState()
     val enabled = state.busy == null
-    ToolkitWorkspace {
-        ToolHeading("Merge PDF", "Add PDFs in the order they should appear.")
-        RetroPanel {
-            if (state.inputs.isEmpty()) {
-                Button(onClick = pick, enabled = enabled) { Text("Add PDF") }
-            } else {
-                OutlinedButton(onClick = pick, enabled = enabled && state.inputs.size < MERGE_MAX_FILES) { Text("Add PDF") }
+    val goHome = LocalCompletedExportHome.current
+    val problem = validateMerge(state.inputs)
+    ToolkitWorkspace(bottomBar = {
+        when {
+            state.ready && state.saved -> ToolActionBar(
+                if (goHome != null) "Done" else "Saved", { goHome?.invoke() }, goHome != null, icon = ToolkitIcons.Check,
+            )
+            state.ready -> ToolActionBar(if (download) "Download PDF" else "Save PDF", save, enabled, busy = state.busy)
+            else -> ToolActionBar(
+                if (state.inputs.size >= 2) "Merge ${state.inputs.size} PDFs" else "Merge PDFs",
+                model::merge, enabled && problem == null,
+                busy = state.busy, onCancel = model::cancel.takeIf { state.canCancel },
+            )
+        }
+    }) {
+        ToolHeading("Merge PDF", if (state.inputs.size > 1) "Drag files into the order you want." else "Add two or more PDFs.")
+        if (state.inputs.isEmpty()) {
+            ChooseFileCard("Add the PDFs to combine", "Add PDFs", pick, enabled)
+        } else {
+            ReorderableColumn(state.inputs, { it.id }, model::move, enabled) { input, index, _, handle ->
+                MergeItem(input, index, enabled, inputPreview?.invoke(input), handle) { model.remove(index) }
             }
-            state.inputs.forEachIndexed { index, input ->
-                key(input.id) {
-                    var rowHeight by remember { mutableIntStateOf(1) }
-                    Card(Modifier.fillMaxWidth().onSizeChanged { rowHeight = it.height.coerceAtLeast(1) }) {
-                        Column(Modifier.padding(12.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                Text("↕ Drag", Modifier.pointerInput(enabled, index, state.inputs.size, rowHeight) {
-                                    if (enabled) {
-                                        var offset = 0f
-                                        detectVerticalDragGestures(
-                                            onDragStart = { offset = 0f },
-                                            onDragEnd = {
-                                                val target = (index + (offset / rowHeight).roundToInt())
-                                                    .coerceIn(state.inputs.indices)
-                                                model.move(index, target)
-                                            },
-                                        ) { change, amount ->
-                                            change.consume()
-                                            offset += amount
-                                        }
-                                    }
-                                }.padding(8.dp))
-                            }
-                            PdfFileCard(input.name, "File ${index + 1} · ${input.pages} ${if (input.pages == 1) "page" else "pages"}",
-                                inputPreview?.invoke(input), enabled)
-                            FlowRow {
-                                TextButton(onClick = { model.move(index, index - 1) }, enabled = enabled && index > 0) { Text("Move up") }
-                                TextButton(onClick = { model.move(index, index + 1) }, enabled = enabled && index < state.inputs.lastIndex) { Text("Move down") }
-                                TextButton(onClick = { model.remove(index) }, enabled = enabled) { Text("Remove") }
-                            }
-                        }
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(pick, enabled = enabled && state.inputs.size < MERGE_MAX_FILES) {
+                    Icon(ToolkitIcons.Plus, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add PDF")
                 }
-            }
-            if (state.inputs.isNotEmpty()) {
+                Spacer(Modifier.weight(1f))
                 val pages = state.inputs.sumOf { it.pages }
-                Text("$pages ${if (pages == 1) "page" else "pages"} in the merged PDF")
-                Text("Merging may affect bookmarks, forms, and digital signatures.")
-            }
-            if (state.inputs.isNotEmpty()) {
-                Button(onClick = model::merge, enabled = enabled && validateMerge(state.inputs) == null) { Text("Merge PDFs") }
+                Text("$pages ${if (pages == 1) "page" else "pages"}", style = MaterialTheme.typography.labelLarge,
+                    fontFamily = homeMono(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        state.busy?.let { JobProgress(it, model::cancel.takeIf { state.canCancel }) }
         state.error?.let { ToolMessage(it, error = true) }
         if (state.ready) {
-            RetroPanel {
-                Text(if (download) "Ready to download" else "Ready to save", style = MaterialTheme.typography.titleLarge)
+            Column(Modifier.revealOnAppear(state.outputName), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PdfResultActions(listOf(state.outputName), enabled, previewResult, useResult)
-                Button(save, enabled = enabled) { Text(if (download) "Download PDF" else "Save PDF") }
-                if (state.saved) {
-                    ToolMessage(if (download) "Download started." else "Saved successfully.")
-                    CompletedExportHome()
-                }
+                if (state.saved) ToolMessage(if (download) "Download started." else "Saved successfully.")
             }
         }
     }
 }
 
+@Composable
+private fun MergeItem(
+    input: MergeInput,
+    index: Int,
+    enabled: Boolean,
+    preview: PdfFilePreview?,
+    handle: Modifier,
+    remove: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box {
+                PdfThumbnail(preview, modifier = Modifier.size(46.dp, 60.dp)
+                    .then(if (preview != null) Modifier.clickable(enabled = enabled, onClick = preview.open) else Modifier))
+                Surface(Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp), shape = CircleShape,
+                    color = colors.primary, contentColor = colors.onPrimary) {
+                    Text("${index + 1}", Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall, fontFamily = homeMono())
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(input.name, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text("${input.pages} ${if (input.pages == 1) "page" else "pages"} · ${formatBytes(input.bytes)}",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            IconButton(remove, enabled = enabled) {
+                Icon(ToolkitIcons.Close, "Remove ${input.name}", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+            }
+            DragGrip(handle)
+        }
+    }
+}

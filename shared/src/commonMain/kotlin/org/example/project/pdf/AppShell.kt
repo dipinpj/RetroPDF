@@ -36,10 +36,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -67,6 +63,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlinx.coroutines.delay
 
 /*
@@ -80,11 +83,22 @@ private const val Home = "home"
 private const val Settings = "settings"
 private const val RemoveAds = "removeAds"
 private const val Link = "link"
+private const val AllTools = "tools"
+private const val Search = "search"
+
+/** Maps a deep-link value such as "merge", "Merge" or "tools" to a destination. */
+internal fun resolveDestination(value: String): String? {
+    val key = value.trim().removeSuffix("-pdf").replace("-", "")
+    if (key.isEmpty()) return null
+    PdfTool.entries.firstOrNull { it.name.equals(key, ignoreCase = true) }?.let { return it.name }
+    return listOf(Home, AllTools, Search, Link, Settings).firstOrNull { it.equals(key, ignoreCase = true) }
+}
 
 private fun depth(destination: String) = when (destination) {
     Welcome -> 0
     Home -> 1
-    else -> 2
+    AllTools, Search, Settings, RemoveAds -> 2
+    else -> 3
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -122,11 +136,37 @@ internal fun PdfToolNavigation(
     initialAppearance: String = "System",
     appearanceChanged: (String, Boolean) -> Unit = { _, _ -> },
     linkImport: (@Composable (done: () -> Unit) -> Unit)? = null,
+    homeFileOpen: Boolean = false,
+    recents: List<RecentPdf> = emptyList(),
+    openRecent: (RecentPdf) -> Unit = {},
+    recentPreview: (RecentPdf) -> PdfFilePreview? = { null },
+    initialDestination: String? = null,
 ) {
-    var destination by rememberSaveable { mutableStateOf(if (introSeen) Home else Welcome) }
-    val goHome = { destination = Home }
+    // The back stack is a "|"-joined path so it survives process death in a Bundle.
+    var path by rememberSaveable {
+        val start = initialDestination?.let(::resolveDestination)
+        mutableStateOf(
+            when {
+                !introSeen -> Welcome
+                start == null || start == Home -> Home
+                else -> "$Home|$start"
+            },
+        )
+    }
+    val destination = path.substringAfterLast('|')
+    val navigate: (String) -> Unit = { to ->
+        val stack = path.split('|')
+        val at = stack.indexOf(to)
+        path = when {
+            to == Home || to == Welcome -> to
+            at >= 0 -> stack.take(at + 1).joinToString("|")
+            else -> "$path|$to"
+        }
+    }
+    val goBack: () -> Unit = { path = path.substringBeforeLast('|', Home) }
+    val goHome = { path = Home }
     LaunchedEffect(destination == Home) { onHomeChanged(destination == Home) }
-    registerBack(destination != Home && destination != Welcome, goHome)
+    registerBack(destination != Home && destination != Welcome, goBack)
 
     var appearance by rememberSaveable { mutableStateOf(initialAppearance) }
     val active = ToolkitAppearance.entries.firstOrNull { it.name == appearance } ?: ToolkitAppearance.System
@@ -157,7 +197,7 @@ internal fun PdfToolNavigation(
                             when {
                                 target == Welcome -> WelcomeScreen(reducedMotion) {
                                     completeIntro()
-                                    destination = Home
+                                    navigate(Home)
                                 }
                                 target == Settings || target == RemoveAds -> SettingsScreen(
                                     purchasesOnly = target == RemoveAds,
@@ -165,16 +205,33 @@ internal fun PdfToolNavigation(
                                     change = { appearance = it.name },
                                     homeSettings = homeSettings,
                                     openPrivacyOptions = openPrivacyOptions,
-                                    back = goHome,
+                                    back = goBack,
+                                )
+                                target == AllTools || target == Search -> AllToolsScreen(
+                                    focusSearch = target == Search,
+                                    linkAvailable = linkImport != null,
+                                    back = goBack,
+                                    open = navigate,
                                 )
                                 target == Link && linkImport != null -> Column(Modifier.fillMaxSize()) {
-                                    ToolTopBar(goHome)
-                                    Box(Modifier.weight(1f).fillMaxWidth()) { linkImport(goHome) }
+                                    val bar = remember { ToolBarState() }
+                                    ToolTopBar(goBack, OpenFromLink.title, bar.subtitle ?: "Paste a direct HTTPS link",
+                                        OpenFromLink.icon, "tool-icon-${OpenFromLink.destination}")
+                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        CompositionLocalProvider(LocalToolBar provides bar, LocalToolBack provides goBack) {
+                                            linkImport(goHome)
+                                        }
+                                    }
                                 }
                                 tool != null -> Column(Modifier.fillMaxSize()) {
-                                    if (tool != PdfTool.Organize) ToolTopBar(goHome)
+                                    val bar = remember(tool) { ToolBarState() }
+                                    if (tool != PdfTool.Organize) {
+                                        ToolTopBar(goBack, tool.title, bar.subtitle ?: tool.description, tool.icon, "tool-icon-${tool.name}")
+                                    }
                                     Box(Modifier.weight(1f).fillMaxWidth()) {
                                         CompositionLocalProvider(
+                                            LocalToolBar provides bar,
+                                            LocalToolBack provides goBack,
                                             LocalCurrentTool provides tool,
                                             LocalCompletedExportHome provides {
                                                 goHome()
@@ -211,13 +268,12 @@ internal fun PdfToolNavigation(
                                 else -> HomeScreen(
                                     pick = homePdfPicker,
                                     footer = homeFooter,
-                                    linkAvailable = linkImport != null,
-                                    dark = dark,
-                                    toggleTheme = {
-                                        appearance = (if (dark) ToolkitAppearance.Light else ToolkitAppearance.Dark).name
-                                    },
-                                    openSettings = { destination = Settings },
-                                    open = { destination = it },
+                                    fileOpen = homeFileOpen,
+                                    recents = recents,
+                                    openRecent = openRecent,
+                                    recentPreview = recentPreview,
+                                    openSettings = { navigate(Settings) },
+                                    open = navigate,
                                 )
                             }
                         }
@@ -247,66 +303,115 @@ private fun AnimatedContentTransitionScope<String>.navigationTransition(reduced:
 private fun HomeScreen(
     pick: (@Composable () -> Unit)?,
     footer: (@Composable (Boolean) -> Unit)?,
-    linkAvailable: Boolean,
-    dark: Boolean,
-    toggleTheme: () -> Unit,
+    fileOpen: Boolean,
+    recents: List<RecentPdf>,
+    openRecent: (RecentPdf) -> Unit,
+    recentPreview: (RecentPdf) -> PdfFilePreview?,
     openSettings: () -> Unit,
     open: (String) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 6 } }
+    val shade by animateFloatAsState(if (scrolled) 1f else 0f, Motion.smooth(), label = "bar-shade")
+    val toolCount = PdfTool.entries.size
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 900.dp
+        val side = ((maxWidth - HomeMaxWidth) / 2).coerceAtLeast(20.dp)
+        Column(Modifier.fillMaxSize()) {
+            // The header stays put and gains a surface and hairline once content scrolls beneath it.
+            Column(Modifier.fillMaxWidth().zIndex(1f).background(colors.background.copy(alpha = shade))) {
+                Box(Modifier.padding(horizontal = side)) {
+                    HomeBar(onSearch = { open(Search) }, openSettings = openSettings)
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).graphicsLayer { alpha = shade }.background(colors.outlineVariant))
+            }
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                item(key = "greeting") {
+                    Column(Modifier.enterReveal(offset = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Everything stays on this phone", style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant)
+                        Text("What are we\nworking on?", style = MaterialTheme.typography.displaySmall)
+                    }
+                }
+                if (pick != null) item(key = "file") {
+                    CompositionLocalProvider(LocalHomeHero provides true, LocalOpenDestination provides open) {
+                        Column(Modifier.animateContentSize(Motion.smooth()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pick()
+                        }
+                    }
+                }
+                item(key = "tools") {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        HomeSectionHeader(if (fileOpen) "Do something with it" else "Tools", "All $toolCount ›") { open(AllTools) }
+                        ToolTileGrid(if (fileOpen) fileTools else homeTools, open, revealKey = fileOpen)
+                    }
+                }
+                if (!fileOpen && recents.isNotEmpty()) item(key = "recent") {
+                    Column(Modifier.enterReveal(recents.size, 14.dp, delayMillis = 120), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HomeSectionHeader("Recent", null) {}
+                        RecentList(recents.take(5), recentPreview, openRecent)
+                    }
+                }
+                footer?.let { content -> item(key = "footer") { content(wide) } }
+            }
+        }
+    }
+}
+
+/** Every tool and action: search on top, grouped lists below. */
+@Composable
+private fun AllToolsScreen(focusSearch: Boolean, linkAvailable: Boolean, back: () -> Unit, open: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val results = remember(query, linkAvailable) {
         searchCatalog(query, if (linkAvailable) listOf(OpenFromLink) else emptyList())
     }
-    val searching = query.isNotBlank()
     val reduced = LocalReducedMotion.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = when {
-            maxWidth >= 1000.dp -> 4
-            maxWidth >= 640.dp -> 3
-            else -> 2
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(focusSearch) {
+        if (focusSearch) {
+            delay(250)
+            runCatching { focus.requestFocus() }
         }
-        val wide = maxWidth >= 900.dp
-        val side = ((maxWidth - 1160.dp) / 2).coerceAtLeast(16.dp)
-        LazyVerticalGrid(
-            GridCells.Fixed(columns),
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = side, end = side, bottom = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "bar", span = { GridItemSpan(maxLineSpan) }) { HomeBar(dark, toggleTheme, openSettings) }
-            if (pick != null) item(key = "file", span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { pick() }
-            }
-            item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
-                SearchField(query, { query = it }, "Search tools and actions", Modifier.padding(top = 8.dp))
-            }
-            if (searching) {
-                if (results.isEmpty()) {
-                    item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { NoResults(query) { query = "" } }
+    }
+    Column(Modifier.fillMaxSize()) {
+        ToolTopBar(back, "All tools", "${PdfTool.entries.size} tools · everything offline")
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val side = ((maxWidth - HomeMaxWidth) / 2).coerceAtLeast(20.dp)
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                item(key = "search") {
+                    SearchField(query, { query = it }, "Search ${catalogActions.size} actions", focusRequester = focus)
+                }
+                if (query.isNotBlank()) {
+                    if (results.isEmpty()) {
+                        item(key = "empty") { NoResults(query) { query = "" } }
+                    } else {
+                        items(results, key = { "result-${it.id}" }) { action ->
+                            ActionRow(action, subtitleFor(action), { open(action.destination) },
+                                if (reduced) Modifier else Modifier.animateItem())
+                        }
+                    }
                 } else {
-                    items(results, key = { "result-${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { action ->
-                        ActionRow(
-                            action, subtitleFor(action), { open(action.destination) },
-                            if (reduced) Modifier else Modifier.animateItem(),
-                        )
-                    }
-                }
-            } else {
-                ToolCategory.entries.forEach { category ->
-                    item(key = "section-${category.name}", span = { GridItemSpan(maxLineSpan) }) {
-                        SectionLabel(category.label, if (reduced) Modifier else Modifier.animateItem())
-                    }
-                    items(PdfTool.entries.filter { it.category == category }, key = { it.name }) { tool ->
-                        ToolTile(tool, { open(tool.name) }, if (reduced) Modifier else Modifier.animateItem())
-                    }
-                    if (category == ToolCategory.Convert && linkAvailable) item(key = "link-tile") {
-                        ActionTile(OpenFromLink, "Download a PDF by URL", { open(Link) },
-                            if (reduced) Modifier else Modifier.animateItem())
+                    ToolCategory.entries.forEachIndexed { index, category ->
+                        val tools = PdfTool.entries.filter { it.category == category }
+                        val extra = OpenFromLink.takeIf { category == ToolCategory.Convert && linkAvailable }
+                        item(key = "group-${category.name}") {
+                            ToolGroup(category, tools, extra, open,
+                                Modifier.enterReveal(category, 16.dp, delayMillis = if (reduced) 0 else index * 60))
+                        }
                     }
                 }
             }
-            footer?.let { content -> item(key = "footer", span = { GridItemSpan(maxLineSpan) }) { content(wide) } }
         }
     }
 }
@@ -317,35 +422,16 @@ private fun subtitleFor(action: CatalogAction): String? {
 }
 
 @Composable
-private fun HomeBar(dark: Boolean, toggleTheme: () -> Unit, openSettings: () -> Unit) {
-    val haptics = LocalHapticFeedback.current
+private fun HomeBar(onSearch: () -> Unit, openSettings: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        BrandMark()
-        Text("PDF Toolkit", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-        Box {
-            AnimatedContent(
-                dark,
-                transitionSpec = {
-                    (fadeIn(tween(200)) + scaleIn(spring(0.6f, 500f), 0.6f)) togetherWith
-                        (fadeOut(tween(120)) + scaleOut(tween(120), 0.6f))
-                },
-                label = "theme-toggle",
-            ) { isDark ->
-                RoundIconButton(
-                    if (isDark) ToolkitIcons.Sun else ToolkitIcons.Moon,
-                    if (isDark) "Switch to light mode" else "Switch to dark mode",
-                    {
-                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                        toggleTheme()
-                    },
-                )
-            }
-        }
-        RoundIconButton(ToolkitIcons.Settings, "Settings", openSettings)
+        BrandMark(30.dp)
+        Text("Toolkit", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        HomeRoundButton(ToolkitIcons.Search, "Search tools", onSearch)
+        HomeRoundButton(ToolkitIcons.Settings, "Settings", openSettings)
     }
 }
 

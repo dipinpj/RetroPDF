@@ -39,7 +39,7 @@ internal fun exportSelection(value: String, count: Int, table: Boolean): List<In
     }
     val selected = linkedSetOf<Int>()
     for (chunk in value.split(',')) {
-        val pair = chunk.trim().split('-')
+        val pair = chunk.trim().replace('–', '-').split('-')
         val first = pair.first().trim().toIntOrNull()
         val last = pair.last().trim().toIntOrNull()
         if (pair.size > 2 || first == null || last == null || first !in 1..count || last !in first..count)

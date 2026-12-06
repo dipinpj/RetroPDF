@@ -2,7 +2,20 @@
 
 [PDF actions catalog](14-pdf-actions-catalog.md) · [UI design brief](13-ui-design-brief.md)
 
-These actions fill gaps found in the December 2026 review. All run on the device unless marked **Network**. Priority 1 items are the ones people search for most on mobile.
+These actions fill gaps found in the December 2026 review. Each group has a full implementation plan:
+
+| Plan | Covers |
+|---|---|
+| [29 · Platform integration](29-platform-integration.md) | Open with / Share to app, Recent files, Batch mode, Undo, Saved workflows |
+| [30 · Size targets and cleanup](30-size-and-cleanup.md) | Compress to a target size, remove blank or duplicate pages, flatten, remove annotations, invert, B&W, remove restrictions |
+| [31 · Fill & Sign](31-fill-and-sign.md) | One-canvas fill, ticks, dates, saved signatures and initials |
+| [32 · Web pages and links](32-web-pages-and-links.md) | URL to PDF, Open PDF from link |
+| [33 · More conversions](33-more-conversions.md) | HEIC, TIFF, SVG, CSV, ODT/RTF to PDF; PDF to long image and SVG |
+| [34 · Scanner upgrades](34-scanner-upgrades.md) | Multi-page capture, ID card, filters, auto-rotate, QR reading |
+| [35 · Advanced organize and layout](35-advanced-organize-and-layout.md) | Split by bookmarks/size/separator, merge bookmarks, poster, backgrounds, letterhead, page labels, auto-links, TOC, attachments |
+| [36 · Reading experience](36-reading-experience.md) | Read aloud, night/sepia, remember page, quick highlight |
+
+All new screens follow the [UI system](../design/UI-SYSTEM.md). All run on the device unless marked **Network**. Priority 1 items are the ones people search for most on mobile.
 
 ## Priority 1
 

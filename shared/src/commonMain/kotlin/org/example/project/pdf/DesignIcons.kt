@@ -50,6 +50,14 @@ internal object ToolkitIcons {
     val Lock = icon("lock", "M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z", "M8 11V8a4 4 0 0 1 8 0v3")
     val Shield = icon("shield", "M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z", "M9 12l2 2 4-4")
     val Star = icon("star", "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z")
+    val Plus = icon("plus", "M12 5v14M5 12h14")
+    val Minus = icon("minus", "M5 12h14")
+    val ChevronDown = icon("chevron-down", "M6 9l6 6 6-6")
+    val RotateLeft = icon("rotate-left", "M4 12a8 8 0 1 0 2.3-5.7", "M4 4v5h5")
+    val DragHandle = icon("drag", "M9 5.5v1M15 5.5v1M9 11.5v1M15 11.5v1M9 17.5v1M15 17.5v1")
+    val Camera = icon("camera", "M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z",
+        "M9 13a3 3 0 1 0 6 0a3 3 0 1 0-6 0")
+    val Eye = icon("eye", "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z", "M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0")
     val Info = icon("info", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0", "M12 11v5M12 8h.01")
     val Alert = icon("alert", "M12 4l9 16H3z", "M12 10v4M12 17h.01")
 

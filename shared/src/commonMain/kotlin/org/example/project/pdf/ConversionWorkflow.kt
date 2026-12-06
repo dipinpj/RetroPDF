@@ -212,63 +212,62 @@ internal fun ConversionScreen(
 ) {
     val state by model.state.collectAsState()
     val enabled = state.busy == null
-    ToolkitWorkspace {
-        ToolHeading("Convert to PDF", "Turn text and supported documents into a PDF on this device.")
-        RetroPanel {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ConversionFormat.entries.forEach { format ->
-                    FilterChip(state.format == format, {
-                        model.edit(ConversionState(format = format, paper = state.paper.copy(landscape = format == ConversionFormat.PowerPoint)))
-                    }, enabled = enabled, label = { Text(format.label) })
-                }
-            }
-            Text(state.format.detail)
-            Text("Text uses the bundled Noto Sans font. Some scripts and emoji are unsupported.")
-            OutlinedButton(pick, enabled = enabled) {
-                Text(if (state.document == null) "Choose file" else "Change file")
-            }
-            state.document?.let { Text(it.name) }
-            if (state.format == ConversionFormat.Plain && state.document == null) {
+    val goHome = LocalCompletedExportHome.current
+    val canCreate = state.sections.isNotEmpty() || state.text.isNotBlank()
+    ToolkitWorkspace(bottomBar = {
+        val output = state.output
+        when {
+            output != null && state.saved -> ToolActionBar(
+                if (goHome != null) "Done" else "Saved", { goHome?.invoke() }, goHome != null, icon = ToolkitIcons.Check,
+            )
+            output != null -> ToolActionBar(if (download) "Download PDF" else "Save PDF", save, enabled, busy = state.busy)
+            else -> ToolActionBar("Create PDF", model::create, enabled && canCreate, busy = state.busy,
+                onCancel = model::cancel.takeIf { state.busy != "Saving PDF" })
+        }
+    }) {
+        ToolHeading("Convert to PDF", state.format.detail)
+        ChoiceChips(ConversionFormat.entries, state.format, { it.label }, enabled) { format ->
+            model.edit(ConversionState(format = format, paper = state.paper.copy(landscape = format == ConversionFormat.PowerPoint)))
+        }
+        val document = state.document
+        if (document == null) {
+            ChooseFileCard("Choose a ${state.format.label.lowercase()} file", "Choose file", pick, enabled, ToolkitIcons.ConvertIn)
+            if (state.format == ConversionFormat.Plain) {
                 OutlinedTextField(state.text, {
                     if (it.length <= CONVERSION_TEXT_LIMIT) model.edit(state.copy(text = it))
-                }, modifier = Modifier.fillMaxWidth(), enabled = enabled, minLines = 3, maxLines = 8,
-                    label = { Text("Paste or type text") })
+                }, modifier = Modifier.fillMaxWidth(), enabled = enabled, minLines = 4, maxLines = 10,
+                    label = { Text("Or paste text") }, shape = MaterialTheme.shapes.medium)
             }
-            if (state.format in listOf(ConversionFormat.Excel, ConversionFormat.PowerPoint, ConversionFormat.Book)) {
-                state.document?.sections?.forEachIndexed { index, section ->
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(index in state.sections, {
-                            model.edit(state.copy(sections = if (it) state.sections + index else state.sections - index))
-                        }, enabled = enabled)
-                        Text(section.label)
+        } else {
+            PdfFileCard(document.name, state.format.label, null, enabled, change = pick)
+        }
+        val sections = document?.sections.orEmpty()
+        if (state.format in listOf(ConversionFormat.Excel, ConversionFormat.PowerPoint, ConversionFormat.Book) && sections.isNotEmpty()) {
+            RetroPanel {
+                Text("Include", style = MaterialTheme.typography.titleSmall)
+                sections.forEachIndexed { index, section ->
+                    SwitchRow(section.label, index in state.sections, enabled) {
+                        model.edit(state.copy(sections = if (it) state.sections + index else state.sections - index))
                     }
                 }
-            }
-            if (state.format == ConversionFormat.Excel && state.document != null) {
-                OutlinedTextField(state.range, { model.edit(state.copy(range = it.take(32))) }, enabled = enabled,
-                    label = { Text("Print area for selected sheets") }, placeholder = { Text("A1:F40") }, singleLine = true)
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ImagePaper.entries.forEach { paper ->
-                    FilterChip(state.paper.paper == paper, { model.edit(state.copy(paper = state.paper.copy(paper = paper))) },
-                        enabled = enabled, label = { Text(paper.label) })
+                if (state.format == ConversionFormat.Excel) {
+                    OutlinedTextField(state.range, { model.edit(state.copy(range = it.take(32))) }, enabled = enabled,
+                        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                        label = { Text("Print area (optional)") }, placeholder = { Text("A1:F40") }, singleLine = true)
                 }
-                FilterChip(state.paper.landscape, { model.edit(state.copy(paper = state.paper.copy(landscape = !state.paper.landscape))) },
-                    enabled = enabled, label = { Text(if (state.paper.landscape) "Landscape" else "Portrait") })
             }
-            Button(model::create, enabled = enabled && (state.sections.isNotEmpty() || state.text.isNotBlank())) { Text("Create PDF") }
         }
-        state.busy?.let { JobProgress(it, model::cancel.takeIf { state.busy != "Saving PDF" }) }
+        RetroPanel {
+            SegmentedControl(ImagePaper.entries.map { it.label }, ImagePaper.entries.indexOf(state.paper.paper),
+                { model.edit(state.copy(paper = state.paper.copy(paper = ImagePaper.entries[it]))) }, enabled)
+            SegmentedControl(listOf("Portrait", "Landscape"), if (state.paper.landscape) 1 else 0,
+                { model.edit(state.copy(paper = state.paper.copy(landscape = it == 1))) }, enabled)
+        }
         state.error?.let { ToolMessage(it, error = true) }
         state.output?.let { name ->
-            RetroPanel {
-                Text(if (state.count == 1) "1 page" else "${state.count} pages")
+            Column(Modifier.revealOnAppear(name), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PdfResultActions(listOf(name), enabled, preview, use)
-                Button(save, enabled = enabled) { Text(if (download) "Download PDF" else "Save PDF") }
-                if (state.saved) {
-                    ToolMessage(if (download) "Download started." else "Saved successfully.")
-                    CompletedExportHome()
-                }
+                if (state.saved) ToolMessage(if (download) "Download started." else "Saved successfully.")
             }
         }
     }
